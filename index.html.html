@@ -1,0 +1,2099 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>VibeMap</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.css">
+
+<style>
+*{box-sizing:border-box;margin:0;padding:0;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif}
+html,body{width:100%;height:100%;overflow:hidden;background:#1b222c;color:#f8fafc}
+button{border:0;cursor:pointer;font-weight:600;transition:transform .15s,filter .15s}
+button:hover{filter:brightness(1.08)}
+button:disabled{opacity:.6;cursor:not-allowed}
+:root{--purple:#6d5dfc;--violet:#4e4cb8;--pink:#8b5cf6;--panel:#181c26;--panel2:#232938;--line:#3b4254;--muted:#aab3c5}
+header{position:fixed;top:18px;left:50%;transform:translateX(-50%);z-index:1100;display:flex;align-items:center;gap:12px;padding:7px 18px;border-radius:999px;background:linear-gradient(135deg,#7657f6,#5146c8);border:2px solid rgba(255,255,255,.4);box-shadow:0 6px 22px #6d5dfc66;white-space:nowrap}
+.logo{font-size:24px;font-weight:800;color:#fff}
+#userInfo{font-size:12px;color:#fff!important}
+#authButton{background:#ffffff33;color:white;border:1px solid #ffffff77;border-radius:999px;padding:7px 13px;font-size:12px}
+main{position:absolute;inset:0;max-width:none;margin:0;padding:0}
+.page{display:none}
+.page.active{display:block}
+#mapPage{position:absolute;inset:0}
+#mapPage h1,#mapPage>p:not(.muted){display:none}
+#map{position:absolute;inset:0;width:100%;height:100%;margin:0;border-radius:0;z-index:1;background:#1b222c}
+.leaflet-control-zoom,.leaflet-control-attribution{display:none!important}
+.vibemap-pin{width:38px;height:46px;position:relative;display:flex;align-items:flex-start;justify-content:center;filter:drop-shadow(0 5px 7px #0008)}
+.vibemap-pin:before{content:"";position:absolute;inset:2px 3px 8px;background:var(--pin-color,#8b5cf6);border:2px solid #fff;border-radius:14px 14px 14px 3px;transform:rotate(-45deg)}
+.vibemap-pin span{position:relative;z-index:1;color:#fff;width:22px;height:28px;display:grid;place-items:center;filter:drop-shadow(0 1px 2px #0005)}
+.vibemap-pin svg{width:21px;height:21px;display:block;stroke:currentColor;fill:none;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}
+.vibemap-pin.is-selected{z-index:1000!important;filter:drop-shadow(0 0 5px var(--pin-color)) drop-shadow(0 0 12px var(--pin-color)) drop-shadow(0 5px 7px #0008);animation:pinPulse 1.5s ease-in-out infinite}
+.vibemap-pin.is-selected:before{box-shadow:0 0 0 3px #ffffff55,0 0 16px 5px var(--pin-color),inset 0 0 10px #ffffff45;border-color:#fff}
+.vibemap-pin.is-selected span{filter:drop-shadow(0 0 5px #fff)}
+.place-popup-icon.is-selected{box-shadow:0 0 0 2px #ffffff66,0 0 14px 4px var(--pin-color);animation:iconGlow 1.6s ease-in-out infinite}
+@keyframes pinPulse{0%,100%{transform:scale(1)}50%{transform:scale(1.13)}}
+@keyframes iconGlow{0%,100%{filter:brightness(1);box-shadow:0 0 8px 2px var(--pin-color)}50%{filter:brightness(1.25);box-shadow:0 0 18px 6px var(--pin-color)}}
+.place-popup-icon svg{width:22px;height:22px;display:block;stroke:#fff;fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.leaflet-popup-content-wrapper{background:#181c26!important;color:#fff!important;border:1px solid #55566d;border-radius:22px!important;box-shadow:0 12px 35px #0009!important;padding:0!important}
+.leaflet-popup-content{margin:0!important;width:330px!important;max-width:calc(100vw - 72px)!important}
+.leaflet-popup-tip{background:#181c26!important}
+.leaflet-popup-close-button{color:#cbd5e1!important;right:12px!important;top:10px!important;font-size:22px!important}
+.place-popup{padding:16px;background:#181c26;border-radius:22px;color:#fff;overflow:hidden}
+.place-popup-brand{width:max-content;margin:0 auto 13px;padding:7px 22px;border-radius:999px;background:linear-gradient(110deg,#7657f6,#5146c8);font-weight:850;font-size:18px}
+.place-popup-head{display:flex;align-items:center;gap:11px;padding:12px 0 10px;border-top:1px solid #34394a}
+.place-popup-icon{width:48px;height:48px;flex:0 0 48px;display:grid;place-items:center;border-radius:13px;background:linear-gradient(145deg,#8b5cf6,#6d28d9);font-size:23px}
+.place-popup-title{font-size:14px;font-weight:800;line-height:1.25;padding-right:24px}
+.place-popup-address{font-size:11px;color:#aab3c5;margin-top:4px;line-height:1.35}
+.place-popup-tags{display:flex;gap:5px;flex-wrap:wrap;margin-top:6px}
+.place-popup-tag{font-size:9px;color:#e5e7eb;background:#303749;border-radius:6px;padding:4px 6px}
+.place-popup-heart{margin-left:auto;background:none;color:#e5e7eb;font-size:22px;padding:4px}
+.place-popup-tiles{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin:9px 0}
+.place-popup-tile{height:74px;border-radius:12px;background:linear-gradient(145deg,#6d28d9,#4c1d95);display:flex;align-items:center;justify-content:center;text-align:center;color:#fff;font-size:10px;font-weight:750;overflow:hidden;background-size:cover;background-position:center}
+.place-popup-photo{width:100%;padding:0;border:0;cursor:pointer;font:inherit;background-size:cover;background-position:center;min-width:0}
+.place-popup-tile:nth-child(2){background:linear-gradient(145deg,#5b21b6,#3b167c)}
+.place-popup-description{
+  font-size:12px;
+  line-height:1.45;
+  color:#aeb6c6;
+  margin:10px 0 12px;
+  display:-webkit-box;
+  line-clamp:3;
+  -webkit-line-clamp:3;
+  -webkit-box-orient:vertical;
+  overflow:hidden;
+}
+.place-popup-open{width:100%;padding:11px 14px;border-radius:999px;background:linear-gradient(110deg,#7457f5,#514bc0);color:#fff;font-size:12px}
+.place-popup-route{width:100%;margin-top:8px;padding:9px;border-radius:999px;background:#242a39;border:1px solid #6d5dfc;color:#c9c4ff;font-size:11px}
+.place-address{font-size:12px;color:#aab3c5;line-height:1.45;margin:0 0 8px}
+#mapSearch{position:fixed;z-index:1000;top:82px;left:50%;transform:translateX(-50%);width:min(420px,calc(100vw - 32px));margin:0;padding:11px 18px;border:1px solid #ffffff40;border-radius:999px;background:#181c26f2;color:#fff;font-size:14px;outline:none;box-shadow:0 6px 20px #0005}
+#mapSearch::placeholder{color:#aab3c5}
+#mapResults{position:fixed;z-index:1100;top:180px;left:50%;transform:translateX(-50%);width:min(420px,calc(100vw - 32px));max-height:35vh;overflow:auto}
+.category-filters{position:fixed;z-index:1000;top:132px;left:50%;transform:translateX(-50%);display:flex;flex-wrap:wrap;justify-content:center;gap:7px;align-items:center;width:min(900px,calc(100vw - 32px));overflow:visible;padding:4px 4px 8px}
+.category-chip{display:inline-flex;align-items:center;gap:7px;flex:0 0 auto;padding:8px 13px;border:1px solid #ffffff24;border-radius:999px;background:#202333ed;color:#d9dbea;font-size:12px;font-weight:650;white-space:nowrap;box-shadow:0 4px 14px #0003}
+.category-chip.active{background:linear-gradient(110deg,#7657f6,#5146c8);border-color:#a99aff;color:#fff;box-shadow:0 4px 16px #7657f655}
+.catalog-discovery{margin:18px 0 24px;display:grid;gap:18px}
+.discovery-save-count{display:inline-flex;align-items:center;gap:5px;margin:0 0 8px;padding:5px 8px;border-radius:8px;background:#f4b94218;color:#f5c45e;font-size:11px;font-weight:700}
+.discovery-head{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:6px 0 10px}
+.discovery-head h2{font-size:18px;margin:0 0 4px;color:#fff}
+.discovery-head p{font-size:12px;color:var(--muted);margin:0}
+.discovery-action{white-space:nowrap;padding:9px 13px}
+.discovery-cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(185px,1fr));gap:9px}
+.discovery-cards .card{min-width:0;margin:0}
+.discovery-cards .card-photo-wrap{height:96px}
+.discovery-cards .card-content{padding:9px}
+.discovery-cards .description{display:none}
+.discovery-empty{border:1px dashed #ffffff25;border-radius:10px;padding:10px 12px;color:var(--muted);font-size:12px}
+.catalog-filter-group{display:flex;flex-wrap:wrap;gap:7px;margin:12px 0 16px}
+.catalog-filter-title{width:100%;font-size:12px;color:#aeb0c8;margin:3px 0}
+.catalog-filter-chip{border:1px solid #ffffff25;background:#222638;color:#dfe2f0;border-radius:999px;padding:8px 12px;font-size:12px}
+.catalog-filter-chip.active{background:#5b4bc7;border-color:#a99aff;color:#fff}
+.catalog-filter-chip:focus-visible{outline:2px solid #b6a7ff;outline-offset:2px}
+.category-chip-dot{width:9px;height:9px;border-radius:50%;flex:0 0 9px;box-shadow:0 0 8px currentColor}
+#mapResults button{background:#232938!important;color:#fff!important;border:1px solid #3b4254;border-radius:12px;padding:10px 14px}
+nav{position:fixed;bottom:16px;left:50%;transform:translateX(-50%);z-index:1200;display:flex;align-items:center;justify-content:center;gap:8px;width:max-content;max-width:calc(100vw - 24px);overflow-x:auto;padding:9px 13px;border:1px solid #ffffff30;border-radius:18px;background:linear-gradient(135deg,#5a52e0,#4e4cb8);box-shadow:0 6px 24px #0007}
+nav button{background:transparent;color:#ffffffd9;font-size:12px;padding:9px 12px;border-radius:12px;white-space:nowrap}
+nav button.active,nav button:hover{background:#ffffff29;color:#fff}
+.zoom-controls{position:fixed;left:16px;top:50%;transform:translateY(-50%);z-index:1000;display:flex;flex-direction:column;gap:10px}
+.zoom-btn,.locate-btn{display:flex;align-items:center;justify-content:center;color:#fff;background:linear-gradient(135deg,#6d5dfc,#4e4cb8);box-shadow:0 4px 14px #0006}
+.zoom-btn{width:44px;height:44px;border-radius:12px;font-size:26px}
+.locate-btn{position:fixed;right:16px;bottom:100px;z-index:1000;width:50px;height:50px;border-radius:15px;border:1px solid #ffffff55}
+.locate-btn svg{width:24px;height:24px;fill:#fff}
+.map-hint-banner{position:fixed;top:78px;left:50%;transform:translateX(-50%);z-index:1000;background:linear-gradient(135deg,#6d5dfc,#4e4cb8);color:#fff;border-radius:999px;padding:8px 18px;font-size:13px;box-shadow:0 6px 20px #0006;display:none;align-items:center;gap:10px;white-space:nowrap;max-width:calc(100vw - 24px)}
+.map-hint-banner.visible{display:flex}
+.map-hint-banner button{background:#ffffff35;color:#fff;border-radius:50%;width:22px;height:22px;font-size:14px}
+.active-place-banner{position:fixed;top:78px;left:50%;transform:translateX(-50%);z-index:1000;background:#181c26;border:1px solid #6d5dfc;border-radius:18px;padding:10px 12px 10px 16px;box-shadow:0 8px 24px #0007;display:none;align-items:center;gap:12px;max-width:calc(100vw - 24px);color:#fff}
+.active-place-banner.visible{display:flex}
+.banner-info{font-size:13px;min-width:0}
+.banner-info strong{display:block;font-size:14px}
+.banner-info span{color:#aab3c5;font-size:12px}
+.banner-btn{background:linear-gradient(135deg,#6d5dfc,#4e4cb8);color:#fff;border-radius:999px;padding:7px 12px;font-size:12px;white-space:nowrap}
+.banner-close{background:none;color:#aab3c5;font-size:20px}
+.locate-btn.locating{animation:locatePulse 1.2s infinite}
+@keyframes locatePulse{0%{box-shadow:0 0 0 0 #6d5dfccc}70%{box-shadow:0 0 0 14px #6d5dfc00}100%{box-shadow:0 0 0 0 #6d5dfc00}}
+.user-dot{width:18px;height:18px;background:#3b82f6;border:3px solid #fff;border-radius:50%;box-shadow:0 0 0 6px #3b82f659}
+.cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:16px;margin-top:20px}
+.card,.profile-card,.admin-section{background:var(--panel);border:1px solid var(--line);border-radius:20px;overflow:hidden}
+.card{position:relative;transition:.2s}
+.card:hover{transform:translateY(-3px);box-shadow:0 12px 30px #0006}
+.card img{width:100%;height:165px;object-fit:cover;display:block}
+.card-content{padding:15px}
+.card h3{margin:0 0 8px;color:#fff}
+.category{font-size:12px;color:#c4b5fd;margin-bottom:10px}
+.description{font-size:14px;color:#c2c9d6;line-height:1.5;white-space:pre-wrap}
+.tags{display:flex;gap:6px;flex-wrap:wrap;margin:12px 0}
+.tag{background:#2a3142;color:#ddd6fe;padding:6px 9px;border-radius:999px;font-size:11px}
+.actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
+.actions button{font-size:12px;padding:9px 12px}
+.primary,.details-button{background:linear-gradient(135deg,#6d5dfc,#4e4cb8);color:white;border-radius:999px}
+.secondary{background:#232938;color:#e2e8f0;border:1px solid var(--line);border-radius:999px}
+.danger{background:#a83d5c;color:white;border-radius:999px}
+input,textarea,select{width:100%;padding:11px 13px;margin:7px 0 14px;border:1px solid var(--line);border-radius:12px;background:#232938;color:#f8fafc;outline:none}
+textarea{min-height:85px;resize:vertical}
+label{font-size:13px;color:#cbd5e1}
+.modal{display:none;position:fixed;inset:0;background:#0009;z-index:2000;align-items:center;justify-content:center;padding:15px;backdrop-filter:blur(5px)}
+.modal.show{display:flex}
+.modal-content{background:var(--panel);color:#f8fafc;padding:22px;border:1px solid var(--line);border-radius:24px;width:100%;max-width:480px;max-height:86vh;overflow:auto;box-shadow:0 16px 40px #0008}
+.details-modal-content{max-width:680px}
+/* Удобные размеры основных кнопок и крестиков */
+.modal .topline>.secondary{width:44px;height:44px;min-width:44px;padding:0;display:inline-flex;align-items:center;justify-content:center;font-size:23px;line-height:1;flex-shrink:0}
+.modal .primary,.modal .details-button{min-height:48px;padding:12px 20px;font-size:15px}
+#authSwitch{display:block;text-align:center;margin:14px 0 2px;padding:13px 15px;min-height:46px;border:1px solid var(--line);border-radius:14px;background:#232938;color:#ddd6fe;font-size:14px;font-weight:600;line-height:1.35;cursor:pointer;transition:background .15s,border-color .15s}
+#authSwitch:hover{background:#30364a;border-color:#7568ed}
+@media(max-width:520px){.modal{padding:10px}.modal-content{padding:18px;border-radius:20px}.modal .topline>.secondary{width:46px;height:46px;min-width:46px}}
+.details-image{width:100%;max-height:380px;object-fit:cover;border-radius:14px;margin:12px 0;display:block}
+.details-description{color:#d2c7e5;line-height:1.7;white-space:pre-wrap;overflow-wrap:anywhere}
+.topline{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:12px}
+.muted,.empty{color:var(--muted)}
+.empty{text-align:center;padding:35px}
+.check-grid{display:grid;grid-template-columns:repeat(2,1fr);gap:8px;margin:10px 0 16px}
+.check-option{display:flex;align-items:center;gap:8px;background:#232938;padding:10px;border:1px solid var(--line);border-radius:12px}
+.check-option input{width:auto;margin:0}
+.comments{border-top:1px solid var(--line);margin-top:15px;padding-top:13px}
+.comments-title{font-size:14px;color:#c4b5fd;font-weight:bold;margin-bottom:10px}
+.comment{background:#232938;border:1px solid var(--line);border-radius:12px;padding:10px;margin:8px 0;overflow-wrap:anywhere}
+.comment-author{color:#c4b5fd;font-size:13px;font-weight:bold}
+.comment-text{font-size:13px;line-height:1.5;margin-top:5px;white-space:pre-wrap;overflow-wrap:anywhere}
+.comment-date{font-size:10px;color:#94a3b8;margin-top:5px}
+.comment-input{min-height:65px;font-size:13px}
+.comment-photo{width:100%;max-height:280px;object-fit:cover;border-radius:10px;margin-top:10px;display:block;cursor:pointer}
+.comment-delete{margin-top:9px;font-size:11px;padding:7px 10px}
+.photo-label{display:block;background:#2a3142;color:#ddd6fe;padding:11px;border-radius:12px;margin:8px 0;cursor:pointer;text-align:center}
+.photo-label input{display:none}
+.photo-preview{display:none;width:100%;max-height:180px;object-fit:contain;border-radius:10px;margin:8px 0}
+.profile-card{padding:24px;max-width:750px;margin:20px auto}
+.profile-card>.primary,.profile-card>.secondary,.profile-card>.danger{display:block;width:100%;min-height:52px;padding:14px 18px;font-size:15px;font-weight:750;border-radius:15px;letter-spacing:.1px}
+.profile-card>.primary{box-shadow:0 6px 18px #6d5dfc44}
+.profile-card>.secondary{background:#292f42;border-color:#555d75}
+.profile-card>.danger{background:linear-gradient(135deg,#c04468,#92304f)}
+.photo-gallery{display:flex;gap:9px;flex-wrap:wrap;margin:8px 0 14px}
+.photo-gallery img{width:88px;height:70px;object-fit:cover;border-radius:10px;border:1px solid #555d75;cursor:pointer}
+.photo-gallery img:hover{outline:2px solid #8b5cf6}
+.photo-preview-item{position:relative;display:inline-flex}
+.photo-preview-item button{position:absolute;top:3px;right:3px;width:23px;height:23px;padding:0;border:0;border-radius:50%;background:#ef4444;color:#fff;font-size:15px;line-height:23px;cursor:pointer}
+.photo-add-hint{font-size:12px;color:var(--muted);margin:-7px 0 10px}
+#publishPlaceButton{min-height:50px;padding:14px 20px;font-size:15px;font-weight:800;letter-spacing:.15px;box-shadow:0 7px 20px #6d5dfc55}
+.card-photo-wrap{position:relative}
+.card-photo-count{position:absolute;right:10px;bottom:10px;background:#111827d9;color:#fff;padding:6px 10px;border-radius:999px;font-size:12px}
+.avatar{width:100px;height:100px;border-radius:50%;object-fit:cover;background:#382951;border:3px solid #8b5cf6}
+.stats{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin:20px 0}
+.stat{background:#232938;padding:15px 5px;text-align:center;border-radius:14px}
+.stat strong{display:block;font-size:25px;color:#c4b5fd}
+.stat span{font-size:11px;color:#c2c9d6}
+.admin-section{padding:16px;margin:18px 0}
+.admin-user{background:#232938;border:1px solid var(--line);border-radius:12px;padding:13px;margin:9px 0;overflow-wrap:anywhere}
+.admin-user p{margin:6px 0}
+.admin-user-head{display:flex;align-items:center;gap:13px;min-width:0}
+.admin-user-avatar{width:54px;height:54px;flex:0 0 54px;border-radius:50%;object-fit:cover;background:#382951;border:2px solid #8b5cf6}
+.admin-user-main{min-width:0;flex:1}
+.admin-user-open{margin-top:11px;width:100%;padding:10px 13px;border-radius:10px;background:#5146c8;color:#fff}
+.admin-profile-hero{display:flex;align-items:center;gap:18px;padding:8px 0 18px;border-bottom:1px solid var(--line);margin-bottom:16px}
+.admin-profile-avatar{width:112px;height:112px;border-radius:50%;object-fit:cover;background:#382951;border:3px solid #8b5cf6;flex:0 0 112px}
+.admin-profile-meta{min-width:0;overflow-wrap:anywhere}
+.admin-profile-stats{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin:15px 0}
+.admin-profile-stat{background:#232938;border:1px solid var(--line);border-radius:12px;padding:12px}
+.admin-profile-stat strong{display:block;font-size:23px;color:#c4b5fd}
+.admin-profile-stat span{font-size:12px;color:var(--muted)}
+.admin-profile-list{background:#232938;border:1px solid var(--line);border-radius:12px;padding:12px;margin:8px 0;overflow-wrap:anywhere}
+.admin-profile-list small{display:block;color:var(--muted);margin-top:5px}
+@media(max-width:600px){.admin-profile-hero{align-items:flex-start}.admin-profile-avatar{width:82px;height:82px;flex-basis:82px}.admin-insights-grid{grid-template-columns:1fr}.admin-insights-columns{grid-template-columns:1fr}}
+.page:not(#mapPage).active{position:absolute;inset:78px 16px 88px;overflow:auto;padding:22px;max-width:1180px;margin:0 auto;background:rgba(24,28,38,.97);border:1px solid #3b4254;border-radius:24px;box-shadow:0 16px 45px #0008}
+.page:not(#mapPage).active h1{font-size:25px;margin-bottom:10px;color:#fff}
+.page:not(#mapPage).active>input{max-width:520px}
+ .admin-insights-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin:16px 0}
+.admin-insight-card{background:linear-gradient(145deg,#30265b,#202035);border:1px solid #6253a4;border-radius:16px;padding:15px}
+.admin-insight-card span,.admin-insight-card small{display:block;color:#b9b4d6;font-size:12px}
+.admin-insight-card strong{display:block;font-size:30px;color:#fff;margin:7px 0}
+.admin-insights-columns{display:grid;grid-template-columns:1fr 1fr;gap:18px;margin-top:18px}
+.admin-insights-columns h3,.admin-insights h3{font-size:15px;margin-bottom:12px}
+.admin-rank-row,.admin-category-row{display:flex;align-items:center;gap:10px;padding:10px 0;border-bottom:1px solid #41415f}
+.admin-rank-number{width:26px;height:26px;display:grid;place-items:center;border-radius:9px;background:#30265b;color:#d9ceff;font-weight:800}
+.admin-rank-name{flex:1;min-width:0;font-size:13px;overflow-wrap:anywhere}
+.admin-rank-meta{font-size:11px;color:#aeb0c8;white-space:nowrap}
+.admin-bar{height:7px;border-radius:99px;background:#35324f;overflow:hidden;flex:1;min-width:35px}
+.admin-bar span{display:block;height:100%;border-radius:99px;background:linear-gradient(90deg,#7657f6,#c084fc)}
+.admin-activity-item{padding:10px 12px;margin:7px 0;border-radius:12px;background:#24243a;border:1px solid #41415f;font-size:12px;color:#e5e2f5}
+.admin-activity-item small{display:block;color:#aeb0c8;margin-top:4px}
+@media(max-width:700px){.admin-insights-grid{grid-template-columns:1fr}.admin-insights-columns{grid-template-columns:1fr}}
+@media(max-width:700px){
+ header{top:12px;padding:6px 12px;gap:8px}
+ .logo{font-size:20px}
+ #userInfo{font-size:10px}
+ #authButton{padding:6px 10px}
+ #mapSearch{top:68px}
+ .map-hint-banner,.active-place-banner{top:118px;font-size:11px;padding:7px 10px}
+ .banner-info strong{font-size:12px}
+ .banner-btn{padding:6px 9px;font-size:11px}
+ .category-filters{top:112px;width:calc(100vw - 16px);gap:6px;padding:4px 2px 8px}
+ .category-chip{font-size:11px;padding:7px 10px}
+ #mapResults{top:158px}
+ nav{bottom:10px;gap:1px;padding:7px 6px;width:calc(100vw - 16px)}
+ nav button{font-size:10px;padding:9px 8px}
+ .zoom-controls{left:10px}
+ .locate-btn{right:10px;bottom:82px}
+ .page:not(#mapPage).active{inset:64px 8px 76px;padding:15px;border-radius:18px}
+ .check-grid{grid-template-columns:1fr}
+ .stats{gap:6px}
+ .stat strong{font-size:20px}
+}
+:root{--purple:#7657f6;--violet:#5146c8;--pink:#8b5cf6;--panel:#191a2a;--panel2:#24243a;--line:#41415f;--muted:#aeb0c8}
+.modal-content{background:linear-gradient(155deg,#1b1b2c 0%,#171827 100%);border:1px solid #49466f;box-shadow:0 22px 65px #080611bb,0 0 0 1px #ffffff08 inset}
+.card,.profile-card,.admin-section{background:linear-gradient(155deg,#202035,#191a2a);border-color:#41415f;box-shadow:0 10px 28px #08061155}
+.card{border-radius:20px}
+.card:hover{border-color:#7564df;box-shadow:0 14px 34px #09071488,0 0 0 1px #7564df44}
+.tag,.place-popup-tag{background:#302e4b;color:#e3ddff}
+.secondary{background:#26263c;border-color:#49466f;color:#e7e5ff}
+input,textarea,select{background:#24243a;border-color:#454565;color:#f8f7ff}
+input:focus,textarea:focus,select:focus{border-color:#8876ff;box-shadow:0 0 0 3px #7657f622}
+.place-popup{background:linear-gradient(155deg,#1c1c2e,#171827)}
+.place-popup-brand,.place-popup-open,.banner-btn{background:linear-gradient(110deg,#7657f6,#5146c8)}
+.place-popup-icon{background:linear-gradient(145deg,#8b5cf6,#5146c8)}
+.place-popup-tiles,.place-popup-tile{background-color:#30265b}
+.place-popup-tile{background-image:linear-gradient(145deg,#704be4,#3f328c)}
+.place-popup-tile:nth-child(2){background-image:linear-gradient(145deg,#5d43c6,#33266f)}
+.place-popup-tile:nth-child(3){background-image:linear-gradient(145deg,#8259e8,#48328f)}
+nav{background:linear-gradient(135deg,#6650e8,#4438a8);border-color:#ffffff30}
+header{background:linear-gradient(135deg,#7657f6,#5146c8)}
+</style>
+</head>
+<body>
+  <header>
+  <div class="logo">✦ VibeMap</div>
+  <div id="userInfo" class="muted">Гость</div>
+  <button class="primary" id="authButton" onclick="openAuth()">Войти</button>
+</header>
+
+<main>
+<section id="mapPage" class="page active">
+  <h1>Найди своё место ✨</h1>
+  <p class="muted">Открывай интересные места и делись находками.</p>
+  <input id="mapSearch" class="search" placeholder="🔍 Поиск места на карте" oninput="searchMap()">
+  <div class="category-filters" id="categoryFilters" aria-label="Фильтр по категориям"></div>
+  <div id="mapResults"></div>
+  <div class="map-hint-banner" id="pickHintBanner">
+    <span>Нажмите на карту, чтобы поставить метку</span>
+    <button type="button" onclick="cancelPickMode()">×</button>
+  </div>
+  <div class="active-place-banner" id="activePlaceBanner">
+    <div class="banner-info">
+      <strong id="bannerTitle">Название места</strong>
+      <span id="bannerAddress">Категория места</span>
+    </div>
+    <button class="banner-btn" id="bannerDetailsBtn">Подробнее</button>
+    <button class="banner-close" onclick="hideBanner()">×</button>
+  </div>
+  <div id="map"></div>
+  <p class="muted">Чтобы добавить место, войди в аккаунт и нажми на карту.</p>
+</section>
+
+<section id="catalogPage" class="page">
+  <h1>Каталог мест</h1>
+  <div class="catalog-discovery" id="catalogDiscovery">
+    <div class="discovery-head"><div><h2>Рядом с тобой</h2><p>Интересные места неподалёку</p></div><button class="secondary discovery-action" onclick="locateCurrentUser()">Определить меня</button></div>
+    <div id="catalogNearby" class="discovery-cards"></div>
+  </div>
+  <input id="catalogSearch" placeholder="🔍 Поиск по названию и описанию" oninput="renderCatalog()">
+  <div id="catalogFilters"></div>
+  <div id="catalog" class="cards"></div>
+</section>
+
+<section id="favoritesPage" class="page">
+  <h1>Избранное ♡</h1>
+  <div id="favorites" class="cards"></div>
+</section>
+
+<section id="profilePage" class="page">
+  <h1>Мой профиль</h1>
+  <div id="profile"></div>
+</section>
+
+<section id="adminPage" class="page">
+  <h1>⚙ Панель администратора</h1>
+  <p class="muted">Управление VibeMap</p>
+  <div class="stats">
+    <div class="stat"><strong id="adminPlacesCount">0</strong><span>Места</span></div>
+    <div class="stat"><strong id="adminCommentsCount">0</strong><span>Комментарии</span></div>
+    <div class="stat"><strong id="adminUsersCount">0</strong><span>Пользователи</span></div>
+  </div>
+  <div class="admin-section admin-insights">
+    <div class="topline"><h2>📊 Пульс VibeMap</h2><button class="secondary" onclick="renderAdmin()">↻ Обновить</button></div>
+    <div class="admin-insights-grid">
+      <div class="admin-insight-card"><span>Новые места за 7 дней</span><strong id="adminWeekPlaces">0</strong><small>Публикации сообщества</small></div>
+      <div class="admin-insight-card"><span>Комментарии за 7 дней</span><strong id="adminWeekComments">0</strong><small>Обсуждения пользователей</small></div>
+      <div class="admin-insight-card"><span>Фото у мест</span><strong id="adminPhotoPlaces">0</strong><small>Места с фотографиями</small></div>
+    </div>
+    <div class="admin-insights-columns">
+      <div><h3>🏆 Популярные места</h3><div id="adminPopularPlaces"></div></div>
+      <div><h3>🧭 Категории карты</h3><div id="adminCategoryStats"></div></div>
+    </div>
+    <h3 style="margin-top:20px">⚡ Последняя активность</h3>
+    <div id="adminActivity"></div>
+  </div>
+  <div class="admin-section">
+    <h2>📍 Все места</h2>
+    <div id="adminPlaces" class="cards"></div>
+  </div>
+  <div class="admin-section">
+    <h2>💬 Все комментарии</h2>
+    <div id="adminComments"></div>
+  </div>
+  <div class="admin-section">
+    <h2>👥 Пользователи</h2>
+    <div id="adminUsers"></div>
+  </div>
+</section>
+</main>
+
+<div class="zoom-controls">
+  <button class="zoom-btn" type="button" onclick="if(map)map.zoomIn()" title="Приблизить">+</button>
+  <button class="zoom-btn" type="button" onclick="if(map)map.zoomOut()" title="Отдалить">−</button>
+</div>
+
+<button class="locate-btn" type="button" onclick="locateCurrentUser()" title="Моё местоположение">
+  <svg viewBox="0 0 24 24"><path d="M21 3L3 10.53v.98l6.84 2.65L12.48 21h.98L21 3z"/></svg>
+</button>
+
+<nav>
+  <button class="active" data-page="mapPage" onclick="openPage('mapPage',this)">🗺 Карта</button>
+  <button data-page="catalogPage" onclick="openPage('catalogPage',this)">▦ Каталог</button>
+  <button data-page="favoritesPage" onclick="openPage('favoritesPage',this)">♡ Избранное</button>
+  <button onclick="startAdding()">＋ Добавить</button>
+  <button data-page="profilePage" onclick="openPage('profilePage',this)">☻ Профиль</button>
+  <button id="adminNavButton" data-page="adminPage" style="display:none" onclick="openPage('adminPage',this)">⚙ Админ</button>
+</nav>
+
+<div class="modal" id="authModal">
+<div class="modal-content">
+  <div class="topline">
+    <h2 id="authTitle">Вход</h2>
+    <button class="secondary" onclick="closeModal('authModal')">✕</button>
+  </div>
+  <div id="nameField" style="display:none">
+    <label>Имя</label>
+    <input id="authName" placeholder="Твоё имя">
+  </div>
+  <label>Электронная почта</label>
+  <input id="authEmail" type="email" placeholder="example@mail.com">
+  <label>Пароль</label>
+  <input id="authPassword" type="password" placeholder="Пароль">
+  <button class="primary" style="width:100%" onclick="submitAuth()">Продолжить</button>
+  <button type="button" id="authSwitch" onclick="switchAuth()">Нет аккаунта? Зарегистрироваться</button>
+  <p id="authError" style="color:#ff7890"></p>
+</div>
+</div>
+
+<div class="modal" id="placeModal">
+<div class="modal-content">
+  <div class="topline">
+    <h2>Новое место</h2>
+    <button class="secondary" onclick="closeModal('placeModal')">✕</button>
+  </div>
+  <label>Название</label>
+  <input id="placeName" placeholder="Например, уютная кофейня">
+  <label>Адрес</label>
+  <input id="placeAddress" placeholder="Определяем адрес по точке на карте…">
+  <label>Описание</label>
+  <textarea id="placeDescription" placeholder="Расскажи об этом месте"></textarea>
+  <label>Категория</label>
+  <select id="placeCategory">
+    <option>Кафе</option><option>Ресторан</option><option>Прогулки и парки</option>
+    <option>Достопримечательности</option><option>Развлечения</option>
+    <option>Магазины</option><option>Другое</option>
+  </select>
+  <label>Особенности</label>
+  <div class="check-grid" id="featureInputs"></div>
+  <label>Фотографии места</label>
+  <input type="file" id="placeImage" accept="image/*" multiple>
+  <p class="photo-add-hint">Можно добавить до 8 фотографий. Выбирай их по одной или сразу несколько — каждое фото до 5 МБ.</p>
+  <div id="placeImagePreview" class="photo-gallery"></div>
+  <p id="placeCoords" class="muted"></p>
+  <button class="primary" id="publishPlaceButton" style="width:100%" onclick="savePlace()">Опубликовать</button>
+  <p id="placeError" style="color:#ff7890"></p>
+</div>
+</div>
+
+<div class="modal" id="detailsModal">
+<div class="modal-content details-modal-content">
+  <div class="topline">
+    <h2 id="detailsTitle">Название места</h2>
+    <button class="secondary" onclick="closeModal('detailsModal')">✕</button>
+  </div>
+  <img id="detailsImage" class="details-image" src="" alt="Фото места">
+  <div id="detailsGallery" class="photo-gallery"></div>
+  <div id="detailsCategory" class="category"></div>
+  <p id="detailsDescription" class="details-description"></p>
+  <div id="detailsTags" class="tags"></div>
+  <div class="actions">
+    <button id="detailsFavorite" class="primary">☆ В избранное</button>
+    <button id="detailsVisited" class="secondary">✓ Отметить как посещённое</button>
+    <button id="detailsRoute" class="secondary">↗ Построить маршрут</button>
+  </div>
+  <p id="routeInfo" class="muted" style="font-size:12px;margin-top:10px"></p>
+  <div class="comments" id="detailsComments"></div>
+</div>
+</div>
+
+<div class="modal" id="routeModeModal" onclick="if(event.target===this)closeModal('routeModeModal')">
+<div class="modal-content" style="max-width:390px">
+  <div class="topline"><h2>Как добраться?</h2><button class="secondary" onclick="closeModal('routeModeModal')">✕</button></div>
+  <p class="muted" style="font-size:13px;margin:4px 0 16px">Выбери транспорт. VibeMap откроет построение маршрута в Яндекс Картах.</p>
+  <div style="display:grid;grid-template-columns:1fr;gap:10px">
+    <button class="secondary" onclick="openRouteInYandex('pd')">🚶 Пешком</button>
+    <button class="secondary" onclick="openRouteInYandex('mt')">🚌 Автобус / метро</button>
+    <button class="primary" onclick="openRouteInYandex('auto')">🚗 На машине</button>
+  </div>
+  <p class="muted" style="font-size:11px;margin-top:12px">Для общественного транспорта Яндекс Карты подберут доступные варианты, включая автобусы и метро, если данные есть в городе.</p>
+</div>
+</div>
+
+<div class="modal" id="adminUserModal" onclick="if(event.target===this)closeModal('adminUserModal')">
+<div class="modal-content details-modal-content">
+  <div class="topline"><h2>Профиль пользователя</h2><button class="secondary" onclick="closeModal('adminUserModal')">✕</button></div>
+  <div id="adminUserProfileContent"><p class="muted">Загрузка профиля…</p></div>
+</div>
+</div>
+
+<div class="modal" id="profileModal">
+<div class="modal-content">
+  <div class="topline">
+    <h2>Мой профиль</h2>
+    <button class="secondary" onclick="closeModal('profileModal')">✕</button>
+  </div>
+  <label>Имя</label><input id="profileName">
+  <label>Никнейм</label><input id="profileNick">
+  <label>О себе</label><textarea id="profileBio"></textarea>
+  <label>Фотография профиля</label>
+  <input type="file" id="profileAvatar" accept="image/*">
+  <button class="primary" style="width:100%" onclick="saveProfile()">Сохранить</button>
+  <p id="profileError" style="color:#ff7890"></p>
+</div>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.js" onerror="this.onerror=null;this.src='https://unpkg.com/leaflet@1.9.4/dist/leaflet.js'"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+
+<script>
+const SUPABASE_URL='https://qnucsbpvxxwptikjipbt.supabase.co';
+const SUPABASE_KEY='sb_publishable_x1so_iGygUgjHvRI8_JFlQ_tafOszy-';
+const db=window.supabase.createClient(SUPABASE_URL,SUPABASE_KEY);
+
+const FEATURES=[
+{id:'quiet',label:'☁️ Спокойное место'},
+{id:'wifi',label:'📶 Есть Wi-Fi'},
+{id:'sockets',label:'🔌 Есть розетки'},
+{id:'nature',label:'🌳 На природе'},
+{id:'cheap',label:'💸 Недорого'},
+{id:'date',label:'💕 Для свиданий'},
+{id:'friends',label:'🎉 Для компании'},
+{id:'photo',label:'📸 Красивые фото'}
+];
+
+let currentUser=null,profile=null,places=[],comments=[],favorites=[];
+let placeFavoriteCounts=new Map();
+let visitedPlaces=[];
+
+let selectedPlacePhotos=[];
+function renderPlacePhotoPreview(){
+  const preview=document.getElementById('placeImagePreview');
+  if(!preview)return;
+  preview.innerHTML='';
+  selectedPlacePhotos.forEach((file,index)=>{
+    const item=document.createElement('div');item.className='photo-preview-item';
+    const img=document.createElement('img');img.alt=file.name;img.src=URL.createObjectURL(file);
+    const remove=document.createElement('button');remove.type='button';remove.textContent='×';remove.title='Убрать фото';
+    remove.addEventListener('click',()=>{selectedPlacePhotos.splice(index,1);renderPlacePhotoPreview()});
+    item.append(img,remove);preview.appendChild(item);
+  });
+  const hint=document.querySelector('.photo-add-hint');
+  if(hint)hint.textContent=`Добавлено ${selectedPlacePhotos.length} из 8 фотографий. Можно выбирать фото по одной или несколько.`;
+}
+document.addEventListener('DOMContentLoaded',()=>{
+  const photoInput=document.getElementById('placeImage');
+  if(photoInput)photoInput.addEventListener('change',()=>{
+    const incoming=Array.from(photoInput.files||[]);
+    const remaining=8-selectedPlacePhotos.length;
+    if(incoming.length>remaining)showError('placeError','Можно добавить максимум 8 фотографий. Лишние файлы не добавлены.');
+    else showError('placeError','');
+    selectedPlacePhotos.push(...incoming.slice(0,remaining));
+    photoInput.value=''; // позволяет повторно открывать выбор и добавлять фото по одному
+    renderPlacePhotoPreview();
+  });
+});
+let map,markers=new Map(),selectedPoint=null,authMode='login',isAdmin=false;
+let activeCategoryFilter='Все';
+let catalogCategoryFilter='Все';
+let catalogFeatureFilters=new Set();
+const PLACE_CATEGORIES=['Кафе','Ресторан','Прогулки и парки','Достопримечательности','Развлечения','Магазины','Другое'];
+let isPickingLocation=false,draftMarker=null,userLocationMarker=null,userAccuracyCircle=null,activePlaceId=null;
+let currentUserCoords=null,routeLine=null;
+
+function closeModal(id){
+  document.getElementById(id).classList.remove('show');
+  if(id==='placeModal'){
+    selectedPoint=null;
+    if(draftMarker&&map){map.removeLayer(draftMarker);draftMarker=null}
+  }
+}
+// Закрытие любого модального окна нажатием на затемнённую область вокруг него.
+document.addEventListener('click',event=>{
+  const overlay=event.target;
+  if(overlay instanceof HTMLElement && overlay.classList.contains('modal') && overlay.classList.contains('show')){
+    closeModal(overlay.id);
+  }
+});
+
+function showError(id,message){document.getElementById(id).textContent=message}
+function setBusy(button,busy,text){button.disabled=busy;button.textContent=busy?'Подожди...':text}
+
+function openPage(id,button){
+  if(id==='adminPage'&&!isAdmin){alert('Нет доступа к админ-панели.');return}
+  cancelPickMode();
+  document.querySelectorAll('.page').forEach(p=>p.classList.remove('active'));
+  document.getElementById(id).classList.add('active');
+  document.querySelectorAll('nav button').forEach(b=>b.classList.remove('active'));
+  if(button)button.classList.add('active');
+  if(id==='mapPage'&&map)setTimeout(()=>map.invalidateSize(),150);
+  if(id==='catalogPage'){renderCatalogFilters();renderCatalog();}
+  if(id==='favoritesPage')renderFavorites();
+  if(id==='profilePage')renderProfile();
+  if(id==='adminPage')renderAdmin();
+}
+
+// АВТОРИЗАЦИЯ
+function openAuth(){
+  authMode='login';
+  updateAuthForm();
+  document.getElementById('authModal').classList.add('show');
+}
+function switchAuth(){
+  authMode=authMode==='login'?'register':'login';
+  updateAuthForm();
+}
+function updateAuthForm(){
+  document.getElementById('authTitle').textContent=authMode==='login'?'Вход':'Регистрация';
+  document.getElementById('nameField').style.display=authMode==='register'?'block':'none';
+  document.getElementById('authSwitch').textContent=authMode==='login'?'Нет аккаунта? Зарегистрироваться':'Уже есть аккаунт? Войти';
+  showError('authError','');
+}
+
+async function submitAuth(){
+  const email=document.getElementById('authEmail').value.trim();
+  const password=document.getElementById('authPassword').value;
+  const name=document.getElementById('authName').value.trim();
+  const button=document.querySelector('#authModal .primary');
+  if(!email||!password){showError('authError','Заполни почту и пароль.');return}
+  if(authMode==='register'&&!name){showError('authError','Введи своё имя.');return}
+  if(password.length<6){showError('authError','Пароль должен содержать минимум 6 символов.');return}
+  setBusy(button,true,'Продолжить');
+  try{
+    if(authMode==='register'){
+      const {data,error}=await db.auth.signUp({email,password,options:{data:{name}}});
+      if(error)throw error;
+      if(data.session){
+        currentUser=data.user;
+        await saveInitialProfile(name);
+        closeModal('authModal');
+        await loadEverything();
+      }else{
+        showError('authError','Регистрация создана. Проверь почту и подтверди адрес, затем войди.');
+      }
+    }else{
+      const {data,error}=await db.auth.signInWithPassword({email,password});
+      if(error)throw error;
+      currentUser=data.user;
+      closeModal('authModal');
+      await loadEverything();
+    }
+  }catch(error){showError('authError',error.message||'Ошибка авторизации.')}
+  finally{setBusy(button,false,'Продолжить')}
+}
+
+async function saveInitialProfile(name){
+  if(!currentUser)return;
+  const {error}=await db.from('profiles').upsert({id:currentUser.id,name,nickname:'',bio:''});
+  if(error)console.error(error.message);
+}
+
+async function logout(){
+  const {error}=await db.auth.signOut();
+  if(error){alert(error.message);return}
+  currentUser=null;profile=null;favorites=[];visitedPlaces=[];comments=[];isAdmin=false;
+  await loadEverything();
+  openPage('mapPage',document.querySelector('[data-page="mapPage"]'));
+}
+
+function updateHeader(){
+  document.getElementById('userInfo').textContent=currentUser?(profile?.name||currentUser.email):'Гость';
+  const button=document.getElementById('authButton');
+  button.textContent=currentUser?'Выйти':'Войти';
+  button.onclick=currentUser?logout:openAuth;
+  document.getElementById('adminNavButton').style.display=isAdmin?'block':'none';
+}
+// ПРОВЕРКА АДМИНИСТРАТОРА
+async function checkAdmin(){
+  isAdmin=false;
+  if(!currentUser){
+    document.getElementById('adminNavButton').style.display='none';
+    return;
+  }
+  const {data,error}=await db.from('admins').select('user_id').eq('user_id',currentUser.id).maybeSingle();
+  if(error){
+    console.error('Проверка администратора:',error.message);
+    document.getElementById('adminNavButton').style.display='none';
+    return;
+  }
+  isAdmin=!!data;
+  document.getElementById('adminNavButton').style.display=isAdmin?'block':'none';
+}
+
+// ПРОФИЛЬ
+async function loadProfile(){
+  if(!currentUser){profile=null;return}
+  const {data,error}=await db.from('profiles').select('*').eq('id',currentUser.id).maybeSingle();
+  if(error)throw error;
+  if(!data){
+    await saveInitialProfile(currentUser.user_metadata?.name||'Пользователь');
+    const result=await db.from('profiles').select('*').eq('id',currentUser.id).single();
+    if(result.error)throw result.error;
+    profile=result.data;
+  }else profile=data;
+}
+
+async function saveProfile(){
+  if(!currentUser)return;
+  const name=document.getElementById('profileName').value.trim();
+  const nickname=document.getElementById('profileNick').value.trim();
+  const bio=document.getElementById('profileBio').value.trim();
+  const file=document.getElementById('profileAvatar').files[0];
+  const button=document.querySelector('#profileModal .primary');
+  if(!name){showError('profileError','Имя не может быть пустым.');return}
+  setBusy(button,true,'Сохранить');
+  try{
+    let avatarUrl=profile?.avatar_url||null;
+    if(file){
+      if(!file.type.startsWith('image/'))throw new Error('Выбери изображение.');
+      if(file.size>5*1024*1024)throw new Error('Фотография должна быть меньше 5 МБ.');
+      const path=currentUser.id+'/avatar-'+Date.now()+'.jpg';
+      const {error}=await db.storage.from('place-images').upload(path,file,{upsert:true,contentType:file.type});
+      if(error)throw error;
+      avatarUrl=db.storage.from('place-images').getPublicUrl(path).data.publicUrl;
+    }
+    const {error}=await db.from('profiles').upsert({id:currentUser.id,name,nickname,bio,avatar_url:avatarUrl});
+    if(error)throw error;
+    closeModal('profileModal');
+    await loadEverything();
+  }catch(error){showError('profileError',error.message)}
+  finally{setBusy(button,false,'Сохранить')}
+}
+
+function editProfile(){
+  if(!profile)return;
+  document.getElementById('profileName').value=profile.name||'';
+  document.getElementById('profileNick').value=profile.nickname||'';
+  document.getElementById('profileBio').value=profile.bio||'';
+  document.getElementById('profileAvatar').value='';
+  showError('profileError','');
+  document.getElementById('profileModal').classList.add('show');
+}
+
+function renderProfile(){
+  const box=document.getElementById('profile');
+  if(!currentUser){
+    box.innerHTML='<div class="empty">Войди или зарегистрируйся, чтобы открыть профиль.<br><br><button class="primary" onclick="openAuth()">Войти</button></div>';
+    return;
+  }
+  const own=places.filter(p=>p.user_id===currentUser.id);
+  const avatar=profile?.avatar_url||'https://placehold.co/300x300/382951/c5a5ff?text=USER';
+  box.innerHTML=`
+    <div class="profile-card">
+      <img class="avatar" src="${avatar}" alt="Аватар">
+      <h2>${escapeHTML(profile?.name||'Пользователь')}</h2>
+      <p class="muted">${escapeHTML(profile?.nickname||'')}</p>
+      <p class="muted">${escapeHTML(currentUser.email)}</p>
+      <p>${escapeHTML(profile?.bio||'Расскажи немного о себе ✨')}</p>
+      <div class="stats">
+        <div class="stat"><strong>${own.length}</strong><span>Мои места</span></div>
+        <div class="stat"><strong>${favorites.length}</strong><span>Избранное</span></div>
+        <div class="stat"><strong>${visitedPlaces.length}</strong><span>Посещено</span></div>
+      </div>
+      <button class="primary" style="width:100%" onclick="editProfile()">Редактировать профиль</button>
+      <button class="secondary" style="width:100%;margin-top:10px" onclick="showMyPlaces()">Мои места</button>
+      <button class="secondary" style="width:100%;margin-top:10px" onclick="showVisitedPlaces()">✦ Мои путешествия · Посещённые места</button>
+      <button class="danger" style="width:100%;margin-top:10px" onclick="deleteAllMyPlaces()">Удалить все мои места</button>
+      <button class="secondary" style="width:100%;margin-top:10px" onclick="logout()">Выйти</button>
+    </div>
+    <h2>Мои последние места</h2>
+    <div id="myPlaces" class="cards"></div>`;
+  renderCards('myPlaces',own.slice().reverse().slice(0,3));
+}
+
+async function toggleVisited(placeId){
+  if(!currentUser){openAuth();return;}
+  const exists=visitedPlaces.some(id=>String(id)===String(placeId));
+  const next=exists?visitedPlaces.filter(id=>String(id)!==String(placeId)):[...visitedPlaces,placeId];
+  const {error}=await db.from('profiles').upsert({id:currentUser.id,visited_places:next});
+  if(error){alert('Не удалось сохранить отметку: '+error.message);return;}
+  visitedPlaces=next;
+  if(profile)profile.visited_places=next;
+  const btn=document.getElementById('detailsVisited');
+  if(btn)btn.textContent=exists?'＋ Я здесь был':'✓ Уже посещено · Убрать отметку';
+  renderProfile();
+}
+
+function showVisitedPlaces(){
+  if(!currentUser)return;
+  const visited=places.filter(p=>visitedPlaces.some(id=>String(id)===String(p.id)));
+  document.getElementById('profile').innerHTML=`
+    <div class="topline"><h2>✦ Мои путешествия</h2><button class="secondary" onclick="renderProfile()">Назад</button></div>
+    <p class="muted">Места, которые ты уже открыл. Собирай свою карту впечатлений.</p>
+    <div class="stats"><div class="stat"><strong>${visited.length}</strong><span>Посещено</span></div></div>
+    <div id="visitedPlaces" class="cards"></div>`;
+  if(visited.length)renderCards('visitedPlaces',visited);
+  else document.getElementById('visitedPlaces').innerHTML='<div class="empty">Пока здесь пусто. Открой карточку любого места и нажми «Я здесь был».</div>';
+}
+
+function showMyPlaces(){
+  if(!currentUser)return;
+  const own=places.filter(p=>p.user_id===currentUser.id);
+  document.getElementById('profile').innerHTML=`
+    <div class="topline"><h2>Мои места</h2><button class="secondary" onclick="renderProfile()">Назад</button></div>
+    <div id="myPlaces" class="cards"></div>`;
+  renderCards('myPlaces',own);
+}
+
+// ЗАГРУЗКА ДАННЫХ
+async function loadEverything(){
+  try{
+    const {data:placeData,error:placeError}=await db.from('places').select('*').order('created_at',{ascending:false});
+    if(placeError)throw placeError;
+    places=placeData||[];
+
+    // Общий счётчик сохранений для всех карточек, подробных окон и меток карты.
+    const {data:allFavoriteRows,error:allFavoritesError}=await db.from('favorites').select('place_id');
+    placeFavoriteCounts=new Map();
+    if(allFavoritesError){
+      console.warn('Не удалось получить общий счётчик избранного:',allFavoritesError.message);
+    }else{
+      (allFavoriteRows||[]).forEach(row=>{
+        const key=String(row.place_id);
+        placeFavoriteCounts.set(key,(placeFavoriteCounts.get(key)||0)+1);
+      });
+    }
+
+    const {data:commentData,error:commentError}=await db.from('comments').select('*').order('created_at',{ascending:true});
+    if(commentError)throw commentError;
+    comments=commentData||[];
+
+    if(currentUser){
+      await loadProfile();
+      const {data:favoriteData,error:favoriteError}=await db.from('favorites').select('place_id').eq('user_id',currentUser.id);
+      if(favoriteError)throw favoriteError;
+      favorites=(favoriteData||[]).map(f=>f.place_id);
+      visitedPlaces=Array.isArray(profile?.visited_places)?profile.visited_places:[];
+    }else{
+      profile=null;favorites=[];visitedPlaces=[];
+    }
+
+    await checkAdmin();
+    updateHeader();
+    renderCatalog();
+    renderFavorites();
+    renderProfile();
+    renderCategoryFilters();
+    refreshMarkers();
+
+    if(isAdmin&&document.getElementById('adminPage').classList.contains('active')){
+      await renderAdmin();
+    }
+
+    const modal=document.getElementById('detailsModal');
+    if(modal.classList.contains('show')){
+      const id=modal.dataset.placeId;
+      if(id)openPlaceDetails(id);
+    }
+  }catch(error){
+    console.error(error);
+    alert('Ошибка загрузки данных: '+error.message);
+  }
+}
+
+// КАРТА
+function initMap(){
+  if(!window.L){
+    console.error('Leaflet не загрузился: проверь подключение к CDN.');
+    const mapEl=document.getElementById('map');
+    if(mapEl)mapEl.innerHTML='<div style="position:absolute;inset:0;display:grid;place-items:center;padding:24px;text-align:center;color:#fff;background:#1b222c"><div><b>Не удалось загрузить карту</b><br><span style="color:#aab3c5;font-size:13px">Проверь подключение к интернету и обнови страницу.</span></div></div>';
+    return;
+  }
+  if(map)return;
+  map=L.map('map').setView([55.751244,37.618423],12);
+  const osmTiles=L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',{attribution:'© OpenStreetMap',maxZoom:19});
+  osmTiles.addTo(map);
+  let fallbackTilesAdded=false;
+  osmTiles.on('tileerror',()=>{
+    if(fallbackTilesAdded)return;
+    fallbackTilesAdded=true;
+    L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png',{attribution:'© OpenStreetMap © CARTO',subdomains:'abcd',maxZoom:20}).addTo(map);
+  });
+
+  map.on('click',event=>{
+    if(!isPickingLocation)return;
+    if(!currentUser){cancelPickMode();openAuth();return}
+
+    selectedPoint={lat:event.latlng.lat,lng:event.latlng.lng};
+    cancelPickMode();
+
+    if(draftMarker)map.removeLayer(draftMarker);
+
+    draftMarker=L.circleMarker([selectedPoint.lat,selectedPoint.lng],{
+      radius:10,color:'#fff',weight:3,fillColor:'#6d5dfc',fillOpacity:1
+    }).addTo(map);
+
+    document.getElementById('placeCoords').textContent='Точка на карте выбрана ✓';
+    const addressInput=document.getElementById('placeAddress');
+    addressInput.value='Определяем адрес…';
+    reverseGeocode(selectedPoint.lat,selectedPoint.lng).then(address=>{
+      if(addressInput.value==='Определяем адрес…')addressInput.value=address||'';
+    });
+    showError('placeError','');
+    document.getElementById('placeModal').classList.add('show');
+  });
+}
+
+async function reverseGeocode(lat,lng){
+  try{
+    const response=await fetch(`https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=${encodeURIComponent(lat)}&lon=${encodeURIComponent(lng)}&zoom=18&addressdetails=1`,{headers:{'Accept-Language':'ru'}});
+    if(!response.ok)throw new Error('geocoder');
+    const data=await response.json();
+    const a=data.address||{};
+    const street=[a.road||a.pedestrian||a.footway,a.house_number].filter(Boolean).join(', ');
+    const district=a.suburb||a.neighbourhood||a.city_district;
+    const city=a.city||a.town||a.village||a.municipality;
+    return [street,district,city].filter(Boolean).join(', ')||data.display_name||'';
+  }catch(e){return ''}
+}
+
+function placeAddress(place){return place.address||'Адрес определяется…'}
+
+async function ensurePlaceAddress(place){
+  if(place.address||!place.lat||!place.lng)return;
+  const address=await reverseGeocode(place.lat,place.lng);
+  if(!address)return;
+  place.address=address;
+  const {error}=await db.from('places').update({address}).eq('id',place.id);
+  if(error)console.warn('Не удалось сохранить адрес места:',error.message);
+  showPlaceBanner(place);
+  refreshMarkers();
+}
+
+function categoryIconSvg(category){
+  const value=String(category||'').toLowerCase();
+  const common='fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"';
+  if(value.includes('кафе')||value.includes('ресторан')) return `<svg viewBox="0 0 24 24" ${common}><path d="M5 3v7M8 3v7M5 6h3M6.5 10v11M16 3v18M16 3c3 2 4 5 4 8h-4"/></svg>`;
+  if(value.includes('прогул')||value.includes('парк')) return `<svg viewBox="0 0 24 24" ${common}><path d="M12 21v-5"/><path d="M12 2 6.5 9h3L5 14h14l-4.5-5h3z"/><path d="M12 12v4"/></svg>`;
+  if(value.includes('достопримеч')) return `<svg viewBox="0 0 24 24" ${common}><path d="M3 20h18M5 20V9l7-5 7 5v11M9 20v-6h6v6M3 9h18"/><path d="M10 9h4M12 4v5"/></svg>`;
+  if(value.includes('развлеч')) return `<svg viewBox="0 0 24 24" ${common}><path d="M4 7.5 20 4l1 12-16 4z"/><path d="M8 7l1 11M16 5l1 11"/><path d="M10 11h4"/></svg>`;
+  if(value.includes('магаз')) return `<svg viewBox="0 0 24 24" ${common}><path d="M4 9h16v11H4zM3 9l2-5h14l2 5"/><path d="M9 20v-6h6v6M4 9c0 3 4 3 4 0 0 3 4 3 4 0 0 3 4 3 4 0 0 3 4 3 4 0"/></svg>`;
+  return `<svg viewBox="0 0 24 24" ${common}><path d="M12 21s7-6.2 7-12a7 7 0 1 0-14 0c0 5.8 7 12 7 12z"/><circle cx="12" cy="9" r="2.5"/></svg>`;
+}
+
+function categoryColor(category){
+  const value=String(category||'').toLowerCase();
+  if(value.includes('кафе')||value.includes('ресторан'))return '#ef4444';
+  if(value.includes('прогул')||value.includes('парк'))return '#22c55e';
+  if(value.includes('достопримеч'))return '#a855f7';
+  if(value.includes('развлеч'))return '#3b82f6';
+  if(value.includes('магаз'))return '#f59e0b';
+  return '#8b5cf6';
+}
+
+function renderCategoryFilters(){
+  const box=document.getElementById('categoryFilters');
+  if(!box)return;
+  box.innerHTML='';
+  ['Все',...PLACE_CATEGORIES].forEach(category=>{
+    const button=document.createElement('button');
+    button.type='button';
+    button.className='category-chip'+(activeCategoryFilter===category?' active':'');
+    if(category!=='Все'){
+      const dot=document.createElement('span');
+      dot.className='category-chip-dot';
+      dot.style.background=categoryColor(category);
+      dot.style.color=categoryColor(category);
+      button.appendChild(dot);
+    }
+    const label=document.createElement('span');
+    label.textContent=category;
+    button.appendChild(label);
+    button.onclick=()=>{
+      activeCategoryFilter=category;
+      renderCategoryFilters();
+      refreshMarkers();
+    };
+    box.appendChild(button);
+  });
+}
+
+function refreshMarkers(){
+  if(!map)return;
+  markers.forEach(marker=>map.removeLayer(marker));
+  markers.clear();
+
+  places.filter(place=>activeCategoryFilter==='Все'||place.category===activeCategoryFilter).forEach(place=>{
+    const markerIcon=L.divIcon({
+      className:'',
+      html:`<div class="vibemap-pin" style="--pin-color:${categoryColor(place.category)}"><span>${categoryIconSvg(place.category)}</span></div>`,
+      iconSize:[38,46],
+      iconAnchor:[19,42],
+      popupAnchor:[0,-38]
+    });
+    const marker=L.marker([place.lat,place.lng],{icon:markerIcon}).addTo(map);
+
+    const popup=document.createElement('div');
+    popup.className='place-popup';
+
+    const brand=document.createElement('div');
+    brand.className='place-popup-brand';
+    brand.textContent='VibeMap';
+
+    const head=document.createElement('div');
+    head.className='place-popup-head';
+
+    const icon=document.createElement('div');
+    icon.className='place-popup-icon';
+    icon.style.background=categoryColor(place.category);
+    icon.innerHTML=categoryIconSvg(place.category);
+
+    const info=document.createElement('div');
+    info.style.minWidth='0';
+    info.style.flex='1';
+
+    const title=document.createElement('div');
+    title.className='place-popup-title';
+    title.textContent=place.name||'Место';
+
+    const address=document.createElement('div');
+    address.className='place-popup-address';
+    address.textContent=placeAddress(place);
+
+    const savedCount=document.createElement('div');
+    savedCount.className='discovery-save-count';
+    const savedTotal=placeFavoriteCounts.get(String(place.id))||0;
+    savedCount.textContent=`★ В избранном у ${savedTotal} ${savedTotal===1?'человека':'человек'}`;
+
+    const tags=document.createElement('div');
+    tags.className='place-popup-tags';
+
+    [place.category||'Место',...(place.features||[]).slice(0,2).map(id=>FEATURES.find(f=>f.id===id)?.label).filter(Boolean)].forEach(label=>{
+      const tag=document.createElement('span');
+      tag.className='place-popup-tag';
+      tag.textContent=label;
+      tags.appendChild(tag);
+    });
+
+    info.append(title,address,savedCount,tags);
+
+    const heart=document.createElement('button');
+    heart.className='place-popup-heart';
+    heart.type='button';
+    heart.textContent=favorites.includes(place.id)?'♥':'♡';
+    heart.title='В избранное';
+    heart.onclick=()=>toggleFavorite(place.id);
+    head.append(icon,info,heart);
+
+    const tiles=document.createElement('div');
+    tiles.className='place-popup-tiles';
+
+    const popupPhotos=Array.isArray(place.image_urls)&&place.image_urls.length
+      ? place.image_urls
+      : (place.image_url?[place.image_url]:[]);
+    for(let index=0;index<3;index++){
+      const tile=document.createElement('button');
+      tile.type='button';
+      tile.className='place-popup-tile place-popup-photo';
+      tile.setAttribute('aria-label',`Открыть место, фото ${index+1}`);
+      const photoUrl=popupPhotos[index];
+      if(photoUrl){
+        tile.style.backgroundImage=`linear-gradient(#0001,#0003),url("${String(photoUrl).replace(/\\/g,'').replace(/"/g,'%22')}")`;
+        tile.textContent='';
+      }else{
+        tile.textContent='Нет фото';
+        tile.style.opacity='.55';
+      }
+      tile.onclick=()=>openPlaceDetails(place.id);
+      tiles.appendChild(tile);
+    }
+
+    const description=document.createElement('p');
+    description.className='place-popup-description';
+    description.textContent=place.description||'Открой это место и узнай о нём подробнее.';
+
+    const open=document.createElement('button');
+    open.className='place-popup-open';
+    open.textContent='Открыть место';
+    open.onclick=()=>{map.closePopup();openPlaceDetails(place.id)};
+
+    const route=document.createElement('button');
+    route.className='place-popup-route';
+    route.textContent='↗ Построить маршрут сюда';
+    route.onclick=()=>{map.closePopup();buildRouteToPlace(place)};
+
+    popup.append(brand,head,tiles,description,open,route);
+    marker.bindPopup(popup,{maxWidth:350,closeButton:true});
+    marker.on('click',()=>{
+      markers.forEach(other=>{const el=other.getElement()?.querySelector('.vibemap-pin');if(el)el.classList.remove('is-selected')});
+      const pin=marker.getElement()?.querySelector('.vibemap-pin');if(pin)pin.classList.add('is-selected');
+      icon.classList.add('is-selected');
+      icon.style.setProperty('--pin-color',categoryColor(place.category));
+      showPlaceBanner(place);ensurePlaceAddress(place);
+    });
+    marker.on('popupopen',()=>{const pin=marker.getElement()?.querySelector('.vibemap-pin');if(pin)pin.classList.add('is-selected');icon.classList.add('is-selected');icon.style.setProperty('--pin-color',categoryColor(place.category))});
+    marker.on('popupclose',()=>{const pin=marker.getElement()?.querySelector('.vibemap-pin');if(pin)pin.classList.remove('is-selected');icon.classList.remove('is-selected')});
+    markers.set(place.id,marker);
+  });
+}
+function searchMap(){
+  const query=document.getElementById('mapSearch').value.toLowerCase().trim();
+  const box=document.getElementById('mapResults');
+  box.innerHTML='';
+  if(!query)return;
+
+  places.filter(p=>(p.name+' '+p.description+' '+p.category).toLowerCase().includes(query)).slice(0,8).forEach(place=>{
+    const button=document.createElement('button');
+    button.className='secondary';
+    button.style.width='100%';
+    button.style.textAlign='left';
+    button.style.margin='4px 0';
+    button.textContent='📍 '+place.name;
+    button.onclick=()=>{
+      map.setView([place.lat,place.lng],16);
+      markers.get(place.id)?.openPopup();
+      box.innerHTML='';
+    };
+    box.appendChild(button);
+  });
+}
+
+// ДОБАВЛЕНИЕ МЕСТ
+function startAdding(){
+  if(!currentUser){openAuth();return}
+  openPage('mapPage',document.querySelector('[data-page="mapPage"]'));
+  hideBanner();
+  isPickingLocation=true;
+  document.getElementById('map').style.cursor='crosshair';
+  document.getElementById('pickHintBanner').classList.add('visible');
+  document.querySelectorAll('nav button').forEach(button=>{
+    button.classList.toggle('active',button.textContent.includes('Добавить'));
+  });
+}
+
+function cancelPickMode(){
+  isPickingLocation=false;
+  const mapElement=document.getElementById('map');
+  if(mapElement)mapElement.style.cursor='';
+  document.getElementById('pickHintBanner')?.classList.remove('visible');
+}
+
+function showPlaceBanner(place){
+  if(isPickingLocation)return;
+  activePlaceId=place.id;
+  document.getElementById('bannerTitle').textContent=place.name||'Место';
+  document.getElementById('bannerAddress').textContent=placeAddress(place);
+  document.getElementById('bannerDetailsBtn').onclick=()=>openPlaceDetails(place.id);
+  document.getElementById('activePlaceBanner').classList.add('visible');
+}
+
+function hideBanner(){
+  document.getElementById('activePlaceBanner').classList.remove('visible');
+  activePlaceId=null;
+}
+
+function renderFeatureInputs(){
+  const box=document.getElementById('featureInputs');
+  box.innerHTML='';
+  FEATURES.forEach(feature=>{
+    const label=document.createElement('label');
+    label.className='check-option';
+    const input=document.createElement('input');
+    input.type='checkbox';
+    input.value=feature.id;
+    const span=document.createElement('span');
+    span.textContent=feature.label;
+    label.append(input,span);
+    box.appendChild(label);
+  });
+}
+
+async function uploadImage(file){
+  if(!file)return null;
+  if(!file.type.startsWith('image/'))throw new Error('Выбери изображение.');
+  if(file.size>5*1024*1024)throw new Error('Изображение должно быть меньше 5 МБ.');
+  const extension=(file.name.split('.').pop()||'jpg').replace(/[^a-zA-Z0-9]/g,'');
+  const path=currentUser.id+'/'+crypto.randomUUID()+'.'+extension;
+  const {error}=await db.storage.from('place-images').upload(path,file,{contentType:file.type,upsert:false});
+  if(error)throw error;
+  return db.storage.from('place-images').getPublicUrl(path).data.publicUrl;
+}
+
+async function savePlace(){
+  if(!currentUser){openAuth();return}
+  if(!selectedPoint){showError('placeError','Сначала выбери точку на карте.');return}
+
+  const name=document.getElementById('placeName').value.trim();
+  const description=document.getElementById('placeDescription').value.trim();
+  const address=document.getElementById('placeAddress').value.trim();
+  const category=document.getElementById('placeCategory').value;
+  const files=[...selectedPlacePhotos];
+  if(files.length>8){showError('placeError','Можно загрузить не больше 8 фотографий.');return}
+  const features=Array.from(document.querySelectorAll('#featureInputs input:checked')).map(i=>i.value);
+  const button=document.querySelector('#placeModal .primary');
+
+  if(!name){showError('placeError','Введи название места.');return}
+
+  setBusy(button,true,'Опубликовать');
+  try{
+    let finalAddress=address;
+    if(!finalAddress||finalAddress==='Определяем адрес…')finalAddress=await reverseGeocode(selectedPoint.lat,selectedPoint.lng)||'';
+    const imageUrls=[];
+    for(const file of files){const url=await uploadImage(file);if(url)imageUrls.push(url)}
+    const imageUrl=imageUrls[0]||null;
+    const {error}=await db.from('places').insert({
+      user_id:currentUser.id,name,description,category,address:finalAddress,
+      lat:selectedPoint.lat,lng:selectedPoint.lng,image_url:imageUrl,image_urls:imageUrls,features
+    });
+    if(error)throw error;
+
+    closeModal('placeModal');
+    document.getElementById('placeName').value='';
+    document.getElementById('placeDescription').value='';
+    document.getElementById('placeAddress').value='';
+    document.getElementById('placeImage').value='';
+    selectedPlacePhotos=[];
+    document.getElementById('placeImagePreview').innerHTML='';
+    renderPlacePhotoPreview();
+    document.querySelectorAll('#featureInputs input').forEach(i=>i.checked=false);
+    selectedPoint=null;
+    if(draftMarker){map.removeLayer(draftMarker);draftMarker=null}
+
+    await loadEverything();
+    openPage('catalogPage',document.querySelector('[data-page="catalogPage"]'));
+  }catch(error){showError('placeError',error.message)}
+  finally{setBusy(button,false,'Опубликовать')}
+}
+
+// КАТАЛОГ: фильтры по категориям и всем особенностям из формы добавления места
+function renderCatalogFilters(){
+  const box=document.getElementById('catalogFilters');
+  if(!box)return;
+  box.innerHTML='';
+  const categoryGroup=document.createElement('div');categoryGroup.className='catalog-filter-group';
+  const categoryTitle=document.createElement('div');categoryTitle.className='catalog-filter-title';categoryTitle.textContent='Категория места';categoryGroup.appendChild(categoryTitle);
+  ['Все',...PLACE_CATEGORIES].forEach(category=>{
+    const chip=document.createElement('button');chip.type='button';chip.className='catalog-filter-chip'+(catalogCategoryFilter===category?' active':'');chip.textContent=category;
+    chip.onclick=()=>{catalogCategoryFilter=category;renderCatalogFilters();renderCatalog()};categoryGroup.appendChild(chip);
+  });
+  box.appendChild(categoryGroup);
+  const featureGroup=document.createElement('div');featureGroup.className='catalog-filter-group';
+  const featureTitle=document.createElement('div');featureTitle.className='catalog-filter-title';featureTitle.textContent='Особенности места';featureGroup.appendChild(featureTitle);
+  FEATURES.forEach(feature=>{
+    const chip=document.createElement('button');chip.type='button';chip.className='catalog-filter-chip'+(catalogFeatureFilters.has(feature.id)?' active':'');chip.textContent=feature.label;
+    chip.setAttribute('aria-pressed',catalogFeatureFilters.has(feature.id)?'true':'false');
+    chip.onclick=()=>{if(catalogFeatureFilters.has(feature.id))catalogFeatureFilters.delete(feature.id);else catalogFeatureFilters.add(feature.id);renderCatalogFilters();renderCatalog()};
+    featureGroup.appendChild(chip);
+  });
+  box.appendChild(featureGroup);
+  if(catalogCategoryFilter!=='Все'||catalogFeatureFilters.size){
+    const reset=document.createElement('button');reset.type='button';reset.className='catalog-filter-chip';reset.textContent='Сбросить фильтры';
+    reset.onclick=()=>{catalogCategoryFilter='Все';catalogFeatureFilters.clear();renderCatalogFilters();renderCatalog()};box.appendChild(reset);
+  }
+}
+function renderCatalog(){
+  const query=(document.getElementById('catalogSearch')?.value||'').toLowerCase().trim();
+  const filtered=places.filter(p=>{
+    const matchesQuery=(p.name+' '+p.description+' '+p.category+' '+(p.address||'')+' '+(p.features||[]).join(' ')).toLowerCase().includes(query);
+    const matchesCategory=catalogCategoryFilter==='Все'||p.category===catalogCategoryFilter;
+    const features=Array.isArray(p.features)?p.features:[];
+    const matchesFeatures=Array.from(catalogFeatureFilters).every(id=>features.includes(id));
+    return matchesQuery&&matchesCategory&&matchesFeatures;
+  });
+  renderCards('catalog',filtered);
+  renderCatalogDiscovery();
+}
+async function renderCatalogDiscovery(){
+  const nearbyBox=document.getElementById('catalogNearby');
+  if(!nearbyBox)return;
+
+  const renderNearby=(list)=>{
+    if(!list.length){nearbyBox.innerHTML='<div class="discovery-empty">В радиусе 5 км пока нет других мест.</div>';return}
+    renderCards(nearbyBox.id,list.slice(0,6));
+  };
+
+  if(!currentUserCoords){
+    nearbyBox.innerHTML='<div class="discovery-empty">Нажми «Определить меня», чтобы найти места в радиусе 5 км.</div>';
+    return;
+  }
+
+  const distance=(place)=>{
+    const rad=value=>value*Math.PI/180;
+    const dLat=rad(Number(place.lat)-currentUserCoords.lat),dLng=rad(Number(place.lng)-currentUserCoords.lng);
+    const a=Math.sin(dLat/2)**2+Math.cos(rad(currentUserCoords.lat))*Math.cos(rad(Number(place.lat)))*Math.sin(dLng/2)**2;
+    return 6371000*2*Math.atan2(Math.sqrt(a),Math.sqrt(1-a));
+  };
+
+  const nearby=places
+    .filter(p=>p.lat!==null&&p.lat!==undefined&&p.lng!==null&&p.lng!==undefined&&p.lat!==''&&p.lng!==''&&Number.isFinite(Number(p.lat))&&Number.isFinite(Number(p.lng))&&Number(p.lat)>=-90&&Number(p.lat)<=90&&Number(p.lng)>=-180&&Number(p.lng)<=180)
+    .map(place=>({...place,_distance:distance(place)}))
+    .filter(place=>place._distance<=5000)
+    .sort((a,b)=>a._distance-b._distance);
+
+  renderNearby(nearby.map(place=>({...place,_savedCount:placeFavoriteCounts.get(String(place.id))||0})));
+}
+
+function escapeHTML(value){
+  return String(value??'').replace(/[&<>"']/g,char=>({
+    '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'
+  })[char]);
+}
+
+function renderCards(containerId,list){
+  const box=document.getElementById(containerId);
+  if(!box)return;
+  box.innerHTML='';
+
+  if(!list.length){
+    box.innerHTML='<div class="empty">Пока здесь нет мест.</div>';
+    return;
+  }
+
+  list.forEach(place=>{
+    const card=document.createElement('div');
+    card.className='card';
+
+    const photoUrls=Array.isArray(place.image_urls)&&place.image_urls.length?place.image_urls:(place.image_url?[place.image_url]:[]);
+    const photoWrap=document.createElement('div');photoWrap.className='card-photo-wrap';
+    const image=document.createElement('img');
+    image.src=photoUrls[0]||'https://placehold.co/600x400/30264b/ffffff?text=VibeMap';
+    image.alt=place.name||'Фото места';
+    photoWrap.appendChild(image);
+    if(photoUrls.length>1){const count=document.createElement('span');count.className='card-photo-count';count.textContent='▧ '+photoUrls.length+' фото';photoWrap.appendChild(count)}
+
+    const content=document.createElement('div');
+    content.className='card-content';
+
+    const title=document.createElement('h3');
+    title.textContent=place.name;
+
+    const category=document.createElement('div');
+    category.className='category';
+    category.textContent=place.category;
+
+    const description=document.createElement('p');
+    description.className='description';
+    const fullDescription=place.description||'Описание отсутствует';
+    description.textContent=fullDescription.length>110?fullDescription.slice(0,110)+'...':fullDescription;
+
+    const tags=document.createElement('div');
+    tags.className='tags';
+
+    (place.features||[]).forEach(id=>{
+      const feature=FEATURES.find(f=>f.id===id);
+      if(!feature)return;
+      const tag=document.createElement('span');
+      tag.className='tag';
+      tag.textContent=feature.label;
+      tags.appendChild(tag);
+    });
+
+    const actions=document.createElement('div');
+    actions.className='actions';
+
+    const details=document.createElement('button');
+    details.className='details-button';
+    details.textContent='Подробнее';
+    details.onclick=()=>openPlaceDetails(place.id);
+    actions.appendChild(details);
+
+    const favorite=document.createElement('button');
+    favorite.className='secondary';
+    favorite.textContent=favorites.includes(place.id)?'★ В избранном':'☆ В избранное';
+    favorite.onclick=()=>toggleFavorite(place.id);
+    actions.appendChild(favorite);
+
+    if(currentUser&&place.user_id===currentUser.id){
+      const remove=document.createElement('button');
+      remove.className='danger';
+      remove.textContent='Удалить';
+      remove.onclick=()=>deletePlace(place.id);
+      actions.appendChild(remove);
+    }
+
+    const commentsBox=document.createElement('div');
+    commentsBox.className='comments';
+    renderComments(place,commentsBox);
+
+    const addressLine=document.createElement('p');
+    addressLine.className='place-address';
+    addressLine.textContent='📍 '+placeAddress(place);
+
+    content.append(title,category,addressLine,description);
+    const savedCount=placeFavoriteCounts.get(String(place.id))||0;
+    const saved=document.createElement('div');
+    saved.className='discovery-save-count';
+    saved.textContent=`★ В избранном у ${savedCount} ${savedCount===1?'человека':'человек'}`;
+    content.appendChild(saved);
+    if(place.features?.length)content.appendChild(tags);
+    content.append(actions,commentsBox);
+    card.append(photoWrap,content);
+    box.appendChild(card);
+  });
+}
+
+// ПОДРОБНОЕ ОКНО
+function openPlaceDetails(placeId){
+  const place=places.find(p=>String(p.id)===String(placeId));
+  if(!place)return;
+
+  const modal=document.getElementById('detailsModal');
+  modal.dataset.placeId=place.id;
+
+  document.getElementById('detailsTitle').textContent=place.name;
+  document.getElementById('detailsCategory').textContent=place.category;
+  let addressLine=document.getElementById('detailsAddress');
+  if(!addressLine){
+    addressLine=document.createElement('p');
+    addressLine.id='detailsAddress';
+    addressLine.className='place-address';
+    document.getElementById('detailsCategory').after(addressLine);
+  }
+  addressLine.textContent='📍 '+placeAddress(place);
+  let savedBadge=document.getElementById('detailsSavedCount');
+  if(!savedBadge){
+    savedBadge=document.createElement('div');
+    savedBadge.id='detailsSavedCount';
+    savedBadge.className='discovery-save-count';
+    addressLine.after(savedBadge);
+  }
+  const savedTotal=placeFavoriteCounts.get(String(place.id))||0;
+  savedBadge.textContent=`★ В избранном у ${savedTotal} ${savedTotal===1?'человека':'человек'}`;
+  document.getElementById('detailsDescription').textContent=place.description||'Описание отсутствует.';
+
+  const image=document.getElementById('detailsImage');
+  const photoUrls=Array.isArray(place.image_urls)&&place.image_urls.length?place.image_urls:(place.image_url?[place.image_url]:[]);
+  image.src=photoUrls[0]||'https://placehold.co/600x400/30264b/ffffff?text=VibeMap';
+  image.alt=place.name;
+  const gallery=document.getElementById('detailsGallery');gallery.innerHTML='';
+  photoUrls.forEach((url,index)=>{const thumb=document.createElement('img');thumb.src=url;thumb.alt=place.name+' — фото '+(index+1);thumb.onclick=()=>{image.src=url};gallery.appendChild(thumb)});
+  gallery.style.display=photoUrls.length>1?'flex':'none';
+
+  const tags=document.getElementById('detailsTags');
+  tags.innerHTML='';
+
+  (place.features||[]).forEach(id=>{
+    const feature=FEATURES.find(f=>f.id===id);
+    if(!feature)return;
+    const tag=document.createElement('span');
+    tag.className='tag';
+    tag.textContent=feature.label;
+    tags.appendChild(tag);
+  });
+
+  const favorite=document.getElementById('detailsFavorite');
+  favorite.textContent=favorites.includes(place.id)?'★ В избранном':'☆ В избранное';
+  favorite.onclick=()=>toggleFavorite(place.id);
+  const visitedButton=document.getElementById('detailsVisited');
+  const alreadyVisited=visitedPlaces.some(id=>String(id)===String(place.id));
+  visitedButton.textContent=alreadyVisited?'✓ Уже посещено · Убрать отметку':'＋ Я здесь был';
+  visitedButton.onclick=()=>toggleVisited(place.id);
+  document.getElementById('detailsRoute').onclick=()=>buildRouteToPlace(place);
+  document.getElementById('routeInfo').textContent='';
+
+  const commentsBox=document.getElementById('detailsComments');
+  commentsBox.innerHTML='';
+  renderComments(place,commentsBox);
+  modal.classList.add('show');
+}
+// КОММЕНТАРИИ
+function renderComments(place,box){
+  const list=comments.filter(c=>String(c.place_id)===String(place.id));
+
+  const title=document.createElement('div');
+  title.className='comments-title';
+  title.textContent='💬 Комментарии ('+list.length+')';
+  box.appendChild(title);
+
+  list.forEach(comment=>{
+    const item=document.createElement('div');
+    item.className='comment';
+
+    const author=document.createElement('div');
+    author.className='comment-author';
+    author.textContent=comment.author_name||'Пользователь';
+
+    const text=document.createElement('div');
+    text.className='comment-text';
+    text.textContent=comment.body;
+
+    item.append(author,text);
+
+    if(comment.image_url){
+      const image=document.createElement('img');
+      image.className='comment-photo';
+      image.src=comment.image_url;
+      image.alt='Фотография к комментарию';
+      image.loading='lazy';
+      image.onclick=()=>window.open(comment.image_url,'_blank','noopener');
+      item.appendChild(image);
+    }
+
+    const date=document.createElement('div');
+    date.className='comment-date';
+    date.textContent=new Date(comment.created_at).toLocaleDateString('ru-RU');
+    item.appendChild(date);
+
+    if(currentUser&&comment.user_id===currentUser.id){
+      const remove=document.createElement('button');
+      remove.className='danger comment-delete';
+      remove.textContent='Удалить комментарий';
+      remove.onclick=()=>deleteComment(comment.id);
+      item.appendChild(remove);
+    }
+
+    box.appendChild(item);
+  });
+
+  if(!list.length){
+    const empty=document.createElement('p');
+    empty.className='muted';
+    empty.style.fontSize='12px';
+    empty.textContent='Пока нет комментариев.';
+    box.appendChild(empty);
+  }
+
+  if(currentUser){
+    const textarea=document.createElement('textarea');
+    textarea.className='comment-input';
+    textarea.placeholder='Напиши комментарий...';
+
+    const photoLabel=document.createElement('label');
+    photoLabel.className='photo-label';
+    photoLabel.textContent='📷 Прикрепить фотографию';
+
+    const fileInput=document.createElement('input');
+    fileInput.type='file';
+    fileInput.accept='image/*';
+    fileInput.style.display='none';
+
+    const preview=document.createElement('img');
+    preview.className='photo-preview';
+    preview.alt='Предпросмотр фотографии';
+
+    fileInput.addEventListener('change',()=>{
+      const file=fileInput.files[0];
+      if(!file){
+        preview.style.display='none';
+        preview.removeAttribute('src');
+        photoLabel.firstChild.textContent='📷 Прикрепить фотографию';
+        return;
+      }
+      if(!file.type.startsWith('image/')){
+        alert('Выбери файл изображения.');
+        fileInput.value='';
+        return;
+      }
+      if(file.size>5*1024*1024){
+        alert('Фотография должна быть меньше 5 МБ.');
+        fileInput.value='';
+        return;
+      }
+      preview.src=URL.createObjectURL(file);
+      preview.style.display='block';
+      photoLabel.firstChild.textContent='✓ Фотография выбрана';
+    });
+
+    photoLabel.appendChild(fileInput);
+
+    const button=document.createElement('button');
+    button.className='primary';
+    button.style.width='100%';
+    button.textContent='Отправить комментарий';
+    button.onclick=()=>addComment(place,textarea,button,fileInput);
+
+    box.append(textarea,photoLabel,preview,button);
+  }else{
+    const hint=document.createElement('p');
+    hint.className='muted';
+    hint.style.fontSize='12px';
+    hint.textContent='Войди, чтобы оставить комментарий.';
+    box.appendChild(hint);
+  }
+}
+
+async function uploadCommentImage(file){
+  if(!file)return {url:null,path:null};
+  if(!file.type.startsWith('image/'))throw new Error('Можно прикреплять только фотографии.');
+  if(file.size>5*1024*1024)throw new Error('Фотография должна быть меньше 5 МБ.');
+
+  const extension=(file.name.split('.').pop()||'jpg').replace(/[^a-zA-Z0-9]/g,'');
+  const path=currentUser.id+'/comments/'+crypto.randomUUID()+'.'+extension;
+
+  const {error}=await db.storage.from('place-images').upload(path,file,{contentType:file.type,upsert:false});
+  if(error)throw error;
+
+  const url=db.storage.from('place-images').getPublicUrl(path).data.publicUrl;
+  return {url,path};
+}
+
+async function addComment(place,textarea,button,fileInput){
+  if(!currentUser){openAuth();return}
+
+  const body=textarea.value.trim();
+  const file=fileInput.files[0];
+
+  if(!body&&!file){alert('Напиши комментарий или прикрепи фотографию.');return}
+
+  setBusy(button,true,'Отправить комментарий');
+  let uploadedPath=null;
+
+  try{
+    const uploaded=await uploadCommentImage(file);
+    uploadedPath=uploaded.path;
+
+    const {error}=await db.from('comments').insert({
+      place_id:place.id,
+      user_id:currentUser.id,
+      body:body||'📷 Фотография',
+      author_name:profile?.nickname||profile?.name||currentUser.email,
+      image_url:uploaded.url,
+      image_path:uploaded.path
+    });
+
+    if(error)throw error;
+
+    await loadEverything();
+    openPlaceDetails(place.id);
+  }catch(error){
+    if(uploadedPath)await db.storage.from('place-images').remove([uploadedPath]);
+    alert('Не удалось отправить комментарий: '+error.message);
+  }finally{
+    setBusy(button,false,'Отправить комментарий');
+  }
+}
+
+async function deleteComment(commentId){
+  if(!currentUser)return;
+
+  const comment=comments.find(c=>String(c.id)===String(commentId));
+  if(!comment||comment.user_id!==currentUser.id){
+    alert('Можно удалять только свои комментарии.');
+    return;
+  }
+
+  if(!confirm('Удалить комментарий вместе с фотографией?'))return;
+
+  try{
+    const {error}=await db.from('comments').delete().eq('id',commentId).eq('user_id',currentUser.id);
+    if(error)throw error;
+
+    if(comment.image_path){
+      const {error:imageError}=await db.storage.from('place-images').remove([comment.image_path]);
+      if(imageError)console.error(imageError.message);
+    }
+
+    await loadEverything();
+  }catch(error){
+    alert('Не удалось удалить комментарий: '+error.message);
+  }
+}
+
+// ИЗБРАННОЕ
+async function toggleFavorite(placeId){
+  if(!currentUser){openAuth();return}
+
+  try{
+    if(favorites.includes(placeId)){
+      const {error}=await db.from('favorites').delete().eq('user_id',currentUser.id).eq('place_id',placeId);
+      if(error)throw error;
+    }else{
+      const {error}=await db.from('favorites').insert({user_id:currentUser.id,place_id:placeId});
+      if(error)throw error;
+    }
+    await loadEverything();
+  }catch(error){
+    alert('Ошибка избранного: '+error.message);
+  }
+}
+
+function renderFavorites(){
+  if(!currentUser){
+    document.getElementById('favorites').innerHTML='<div class="empty">Войди, чтобы пользоваться избранным.</div>';
+    return;
+  }
+  renderCards('favorites',places.filter(p=>favorites.includes(p.id)));
+}
+
+// УДАЛЕНИЕ СВОИХ МЕСТ
+async function deletePlace(id){
+  const place=places.find(p=>String(p.id)===String(id));
+  if(!place||place.user_id!==currentUser?.id)return;
+  if(!confirm('Удалить это место?'))return;
+
+  const {error}=await db.from('places').delete().eq('id',id);
+  if(error){
+    alert('Не удалось удалить место: '+error.message);
+    return;
+  }
+  await loadEverything();
+}
+
+async function deleteAllMyPlaces(){
+  if(!currentUser)return;
+  const own=places.filter(p=>p.user_id===currentUser.id);
+  if(!own.length){alert('У тебя пока нет своих мест.');return}
+  if(!confirm('Удалить все свои места?'))return;
+
+  const {error}=await db.from('places').delete().eq('user_id',currentUser.id);
+  if(error){
+    alert('Ошибка удаления: '+error.message);
+    return;
+  }
+  await loadEverything();
+}
+
+// АДМИН-ПАНЕЛЬ
+function adminElement(tag,text,className){
+  const element=document.createElement(tag);
+  element.textContent=text??'';
+  if(className)element.className=className;
+  return element;
+}
+
+async function renderAdmin(){
+  if(!isAdmin||!currentUser)return;
+
+  // Сводная аналитика строится из уже загруженных данных проекта.
+  const weekAgo=Date.now()-7*24*60*60*1000;
+  const recentPlaces=places.filter(p=>p.created_at&&new Date(p.created_at).getTime()>=weekAgo);
+  const recentComments=comments.filter(c=>c.created_at&&new Date(c.created_at).getTime()>=weekAgo);
+  document.getElementById('adminWeekPlaces').textContent=recentPlaces.length;
+  document.getElementById('adminWeekComments').textContent=recentComments.length;
+  document.getElementById('adminPhotoPlaces').textContent=places.filter(p=>p.image_url||(Array.isArray(p.images)&&p.images.length)).length;
+
+  const popularBox=document.getElementById('adminPopularPlaces');
+  const categoryBox=document.getElementById('adminCategoryStats');
+  const activityBox=document.getElementById('adminActivity');
+  popularBox.innerHTML='';categoryBox.innerHTML='';activityBox.innerHTML='';
+
+  let favoriteRows=[];
+  const favoriteResult=await db.from('favorites').select('place_id');
+  if(!favoriteResult.error)favoriteRows=favoriteResult.data||[];
+  const favoriteCounts=new Map();
+  favoriteRows.forEach(row=>favoriteCounts.set(String(row.place_id),(favoriteCounts.get(String(row.place_id))||0)+1));
+  const popular=places.map(place=>({...place,_likes:favoriteCounts.get(String(place.id))||0,_comments:comments.filter(c=>String(c.place_id)===String(place.id)).length}))
+    .sort((a,b)=>(b._likes*2+b._comments)-(a._likes*2+a._comments)).slice(0,5);
+  if(!popular.length)popularBox.appendChild(adminElement('p','Пока нет данных для рейтинга.','empty'));
+  popular.forEach((place,index)=>{
+    const row=adminElement('div','','admin-rank-row');
+    row.appendChild(adminElement('span',String(index+1),'admin-rank-number'));
+    row.appendChild(adminElement('span',place.name||'Без названия','admin-rank-name'));
+    row.appendChild(adminElement('span',`♡ ${place._likes} · 💬 ${place._comments}`,'admin-rank-meta'));
+    popularBox.appendChild(row);
+  });
+
+  const categoryCounts=new Map();
+  places.forEach(place=>{const key=place.category||'Без категории';categoryCounts.set(key,(categoryCounts.get(key)||0)+1)});
+  const maxCategory=Math.max(1,...categoryCounts.values());
+  if(!categoryCounts.size)categoryBox.appendChild(adminElement('p','Категорий пока нет.','empty'));
+  [...categoryCounts.entries()].sort((a,b)=>b[1]-a[1]).forEach(([name,count])=>{
+    const row=adminElement('div','','admin-category-row');
+    row.appendChild(adminElement('span',name,'admin-rank-name'));
+    const bar=adminElement('div','','admin-bar');
+    const fill=document.createElement('span');fill.style.width=(count/maxCategory*100)+'%';bar.appendChild(fill);
+    row.appendChild(bar);row.appendChild(adminElement('strong',String(count),'admin-rank-meta'));
+    categoryBox.appendChild(row);
+  });
+
+  const activity=[
+    ...places.map(item=>({kind:'📍 Новое место',title:item.name||'Без названия',date:item.created_at})),
+    ...comments.map(item=>({kind:'💬 Комментарий',title:(item.author_name||'Пользователь')+': '+(item.body||'').slice(0,90),date:item.created_at}))
+  ].filter(item=>item.date).sort((a,b)=>new Date(b.date)-new Date(a.date)).slice(0,8);
+  if(!activity.length)activityBox.appendChild(adminElement('p','Активности пока нет.','empty'));
+  activity.forEach(item=>{
+    const row=adminElement('div','','admin-activity-item');
+    row.appendChild(document.createTextNode(item.kind+' — '+item.title));
+    row.appendChild(adminElement('small',new Date(item.date).toLocaleString('ru-RU')));
+    activityBox.appendChild(row);
+  });
+
+  document.getElementById('adminPlacesCount').textContent=places.length;
+  document.getElementById('adminCommentsCount').textContent=comments.length;
+
+  const placesBox=document.getElementById('adminPlaces');
+  const commentsBox=document.getElementById('adminComments');
+  const usersBox=document.getElementById('adminUsers');
+  placesBox.innerHTML='';
+  commentsBox.innerHTML='';
+  usersBox.innerHTML='';
+
+  if(!places.length)placesBox.appendChild(adminElement('p','Мест пока нет.','empty'));
+
+  places.forEach(place=>{
+    const card=document.createElement('div');
+    card.className='card';
+
+    if(place.image_url){
+      const image=document.createElement('img');
+      image.src=place.image_url;
+      image.alt=place.name||'Фото места';
+      card.appendChild(image);
+    }
+
+    const content=document.createElement('div');
+    content.className='card-content';
+    content.appendChild(adminElement('h3',place.name));
+    content.appendChild(adminElement('p','Категория: '+(place.category||'Не указана')));
+    content.appendChild(adminElement('p','Автор ID: '+place.user_id,'muted'));
+    content.appendChild(adminElement('p',place.description||'Без описания','description'));
+
+    const edit=document.createElement('button');
+    edit.className='secondary';
+    edit.textContent='✏️ Редактировать';
+    edit.onclick=()=>adminEditPlace(place.id);
+    const remove=document.createElement('button');
+    remove.className='danger';
+    remove.textContent='Удалить место';
+    remove.onclick=()=>adminDeletePlace(place.id);
+
+    content.appendChild(edit);
+    content.appendChild(remove);
+    card.appendChild(content);
+    placesBox.appendChild(card);
+  });
+
+  if(!comments.length)commentsBox.appendChild(adminElement('p','Комментариев пока нет.','empty'));
+
+  comments.forEach(comment=>{
+    const item=document.createElement('div');
+    item.className='comment';
+    item.appendChild(adminElement('div',comment.author_name||'Пользователь','comment-author'));
+    item.appendChild(adminElement('p',comment.body||'','comment-text'));
+    item.appendChild(adminElement('small','Автор ID: '+comment.user_id,'muted'));
+
+    if(comment.image_url){
+      const image=document.createElement('img');
+      image.src=comment.image_url;
+      image.className='comment-photo';
+      image.alt='Фото комментария';
+      item.appendChild(image);
+    }
+
+    const edit=document.createElement('button');
+    edit.className='secondary';
+    edit.textContent='✏️ Редактировать';
+    edit.onclick=()=>adminEditComment(comment.id);
+    const remove=document.createElement('button');
+    remove.className='danger comment-delete';
+    remove.textContent='Удалить комментарий';
+    remove.onclick=()=>adminDeleteComment(comment.id);
+
+    item.appendChild(edit);
+    item.appendChild(remove);
+    commentsBox.appendChild(item);
+  });
+
+  const {data:users,error}=await db.from('profiles').select('id,name,nickname,bio,avatar_url').order('name');
+
+  if(error){
+    usersBox.appendChild(adminElement('p','Не удалось загрузить пользователей: '+error.message,'muted'));
+    document.getElementById('adminUsersCount').textContent='—';
+    return;
+  }
+
+  document.getElementById('adminUsersCount').textContent=users.length;
+
+  if(!users.length)usersBox.appendChild(adminElement('p','Пользователей пока нет.','empty'));
+
+  users.forEach(user=>{
+    const item=document.createElement('div');
+    item.className='admin-user';
+    const head=document.createElement('div');head.className='admin-user-head';
+    const avatar=document.createElement('img');
+    avatar.className='admin-user-avatar';avatar.src=user.avatar_url||'https://placehold.co/120x120/382951/c5a5ff?text=USER';
+    avatar.alt='Аватар '+(user.name||'пользователя');
+    head.appendChild(avatar);
+    const main=document.createElement('div');main.className='admin-user-main';
+    main.appendChild(adminElement('strong',user.name||'Без имени','comment-author'));
+    main.appendChild(adminElement('p',user.nickname?'@'+user.nickname:'Без никнейма'));
+    head.appendChild(main);item.appendChild(head);
+    if(user.bio)item.appendChild(adminElement('p',user.bio));
+    item.appendChild(adminElement('small','ID: '+user.id,'muted'));
+    const view=document.createElement('button');view.className='admin-user-open';view.textContent='Открыть профиль →';
+    view.onclick=()=>openAdminUserProfile(user.id);
+    item.appendChild(view);
+    usersBox.appendChild(item);
+  });
+}
+
+async function openAdminUserProfile(userId){
+  if(!isAdmin||!currentUser)return;
+  const modal=document.getElementById('adminUserModal');
+  const content=document.getElementById('adminUserProfileContent');
+  content.innerHTML='<p class="muted">Загружаем профиль…</p>';
+  modal.classList.add('show');
+  const {data:user,error}=await db.from('profiles').select('id,name,nickname,bio,avatar_url').eq('id',userId).maybeSingle();
+  if(error||!user){content.textContent='Не удалось загрузить профиль пользователя.';return;}
+
+  const userPlaces=places.filter(place=>String(place.user_id)===String(userId));
+  const userComments=comments.filter(comment=>String(comment.user_id)===String(userId));
+  content.innerHTML='';
+  const hero=document.createElement('div');hero.className='admin-profile-hero';
+  const avatar=document.createElement('img');avatar.className='admin-profile-avatar';
+  avatar.src=user.avatar_url||'https://placehold.co/240x240/382951/c5a5ff?text=USER';avatar.alt='Аватар пользователя';
+  hero.appendChild(avatar);
+  const meta=document.createElement('div');meta.className='admin-profile-meta';
+  meta.appendChild(adminElement('h2',user.name||'Без имени'));
+  meta.appendChild(adminElement('p',user.nickname?'@'+user.nickname:'Без никнейма','muted'));
+  meta.appendChild(adminElement('p',user.bio||'Пользователь пока ничего не рассказал о себе.'));
+  hero.appendChild(meta);content.appendChild(hero);
+
+  const stats=document.createElement('div');stats.className='admin-profile-stats';
+  [[userPlaces.length,'Опубликовано мест'],[userComments.length,'Комментариев']].forEach(([count,label])=>{
+    const box=document.createElement('div');box.className='admin-profile-stat';
+    box.appendChild(adminElement('strong',String(count)));box.appendChild(adminElement('span',label));stats.appendChild(box);
+  });
+  content.appendChild(stats);
+  const idLine=adminElement('p','ID: '+user.id,'muted');idLine.style.fontSize='11px';content.appendChild(idLine);
+  const editProfile=document.createElement('button');editProfile.className='secondary';editProfile.textContent='✏️ Редактировать профиль';editProfile.onclick=()=>adminEditUserProfile(user.id);content.appendChild(editProfile);
+
+  content.appendChild(adminElement('h3','📍 Места пользователя'));
+  if(!userPlaces.length)content.appendChild(adminElement('p','Пользователь ещё не добавил места.','muted'));
+  userPlaces.slice().sort((a,b)=>new Date(b.created_at||0)-new Date(a.created_at||0)).slice(0,12).forEach(place=>{
+    const row=adminElement('div','','admin-profile-list');
+    row.appendChild(adminElement('strong',place.name||'Без названия'));
+    row.appendChild(adminElement('small',(place.category||'Без категории')+' · '+(place.created_at?new Date(place.created_at).toLocaleDateString('ru-RU'):'дата неизвестна')));
+    if(place.description)row.appendChild(adminElement('p',place.description));
+    if(place.image_url){const img=document.createElement('img');img.src=place.image_url;img.alt='Фото места';img.style.cssText='width:100%;max-height:180px;object-fit:cover;border-radius:9px;margin-top:8px';row.appendChild(img)}
+    const editPlace=document.createElement('button');editPlace.className='secondary';editPlace.textContent='✏️ Редактировать место';editPlace.onclick=()=>adminEditPlace(place.id);row.appendChild(editPlace);
+    content.appendChild(row);
+  });
+
+  content.appendChild(adminElement('h3','💬 Комментарии пользователя'));
+  if(!userComments.length)content.appendChild(adminElement('p','Комментариев пока нет.','muted'));
+  userComments.slice().sort((a,b)=>new Date(b.created_at||0)-new Date(a.created_at||0)).slice(0,12).forEach(comment=>{
+    const row=adminElement('div','','admin-profile-list');
+    row.appendChild(adminElement('p',comment.body||'Без текста'));
+    row.appendChild(adminElement('small',comment.created_at?new Date(comment.created_at).toLocaleString('ru-RU'):'дата неизвестна'));
+    if(comment.image_url){const img=document.createElement('img');img.src=comment.image_url;img.alt='Фото комментария';img.style.cssText='width:100%;max-height:180px;object-fit:cover;border-radius:9px;margin-top:8px';row.appendChild(img)}
+    const editComment=document.createElement('button');editComment.className='secondary';editComment.textContent='✏️ Редактировать комментарий';editComment.onclick=()=>adminEditComment(comment.id);row.appendChild(editComment);
+    content.appendChild(row);
+  });
+}
+
+async function adminEditPlace(id){
+  if(!isAdmin)return;
+  const place=places.find(p=>String(p.id)===String(id));
+  if(!place)return;
+  const name=prompt('Название места:',place.name||'');if(name===null)return;
+  const description=prompt('Описание места:',place.description||'');if(description===null)return;
+  const category=prompt('Категория места:',place.category||'Другое');if(category===null)return;
+  const address=prompt('Адрес места:',place.address||'');if(address===null)return;
+  const {error}=await db.from('places').update({name:name.trim(),description:description.trim(),category:category.trim(),address:address.trim()}).eq('id',id);
+  if(error){alert('Не удалось изменить место: '+error.message);return;}
+  await loadEverything();
+}
+
+async function adminEditComment(id){
+  if(!isAdmin)return;
+  const comment=comments.find(c=>String(c.id)===String(id));
+  if(!comment)return;
+  const body=prompt('Изменить текст комментария:',comment.body||'');
+  if(body===null)return;
+  const {error}=await db.from('comments').update({body:body.trim()}).eq('id',id);
+  if(error){alert('Не удалось изменить комментарий: '+error.message);return;}
+  await loadEverything();
+}
+
+async function adminEditUserProfile(userId){
+  if(!isAdmin)return;
+  const {data:user,error:loadError}=await db.from('profiles').select('id,name,nickname,bio').eq('id',userId).maybeSingle();
+  if(loadError||!user){alert('Не удалось загрузить профиль: '+(loadError?.message||'пользователь не найден'));return;}
+  const name=prompt('Имя пользователя:',user.name||'');if(name===null)return;
+  const nickname=prompt('Никнейм:',user.nickname||'');if(nickname===null)return;
+  const bio=prompt('Описание профиля:',user.bio||'');if(bio===null)return;
+  const {error}=await db.from('profiles').update({name:name.trim(),nickname:nickname.trim(),bio:bio.trim()}).eq('id',userId);
+  if(error){alert('Не удалось изменить профиль: '+error.message);return;}
+  await renderAdmin();
+  await openAdminUserProfile(userId);
+}
+
+async function adminDeletePlace(id){
+  if(!isAdmin)return;
+  if(!confirm('Удалить это место без возможности восстановления?'))return;
+
+  const {error}=await db.from('places').delete().eq('id',id);
+  if(error){
+    alert('Ошибка удаления места: '+error.message);
+    return;
+  }
+  await loadEverything();
+}
+
+async function adminDeleteComment(id){
+  if(!isAdmin)return;
+  if(!confirm('Удалить этот комментарий?'))return;
+
+  const comment=comments.find(c=>String(c.id)===String(id));
+  const {error}=await db.from('comments').delete().eq('id',id);
+  if(error){
+    alert('Ошибка удаления комментария: '+error.message);
+    return;
+  }
+
+  if(comment?.image_path){
+    const {error:imageError}=await db.storage.from('place-images').remove([comment.image_path]);
+    if(imageError)console.error('Не удалось удалить фото:',imageError.message);
+  }
+
+  await loadEverything();
+}
+
+// ПОСТРОЕНИЕ МАРШРУТА — выбор транспорта в Яндекс Картах
+let routeTargetPlace=null;
+function buildRouteToPlace(place){
+  if(!place||!Number.isFinite(Number(place.lat))||!Number.isFinite(Number(place.lng))){
+    alert('У этого места нет корректных координат.');
+    return;
+  }
+  if(!currentUserCoords){
+    alert('Сначала нажми кнопку геолокации, чтобы определить своё местоположение.');
+    return;
+  }
+  routeTargetPlace=place;
+  const info=document.getElementById('routeInfo');
+  if(info)info.textContent='Выбери способ передвижения.';
+  document.getElementById('routeModeModal').classList.add('show');
+}
+
+function openRouteInYandex(mode){
+  if(!routeTargetPlace||!currentUserCoords)return;
+  const start=currentUserCoords;
+  const end={lat:Number(routeTargetPlace.lat),lng:Number(routeTargetPlace.lng)};
+  // Yandex Maps supports route links with coordinates and transport type:
+  // pd = walking, mt = public transport, auto = car.
+  const points=`${start.lat},${start.lng}~${end.lat},${end.lng}`;
+  const url=`https://yandex.ru/maps/?rtext=${encodeURIComponent(points)}&rtt=${encodeURIComponent(mode)}`;
+  closeModal('routeModeModal');
+  const info=document.getElementById('routeInfo');
+  const labels={pd:'Пешеходный маршрут',mt:'Маршрут на общественном транспорте',auto:'Автомобильный маршрут'};
+  if(info)info.textContent=`Открываем Яндекс Карты: ${labels[mode]||'маршрут'}…`;
+  window.open(url,'_blank','noopener,noreferrer');
+}
+
+// ГЕОЛОКАЦИЯ
+function locateCurrentUser(){
+  const btn=document.querySelector('.locate-btn');
+
+  if(!navigator.geolocation){
+    alert('Этот браузер не поддерживает геолокацию. Открой VibeMap в актуальном Chrome или Яндекс Браузере.');
+    return;
+  }
+
+  // Геолокация доступна только в защищённом контексте: HTTPS или localhost.
+  if(!window.isSecureContext){
+    alert('Браузер заблокировал геолокацию: сайт открыт не через HTTPS. Запусти проект через localhost (например, Live Server в VS Code) или опубликуй его на HTTPS.');
+    return;
+  }
+
+  btn.classList.add('locating');
+
+  navigator.geolocation.getCurrentPosition(
+    position=>{
+      btn.classList.remove('locating');
+
+      const lat=position.coords.latitude;
+      const lng=position.coords.longitude;
+      const accuracy=Math.round(position.coords.accuracy || 0);
+      currentUserCoords={lat,lng};
+      if(document.getElementById('catalogPage')?.classList.contains('active'))renderCatalogDiscovery();
+
+      if(userLocationMarker)map.removeLayer(userLocationMarker);
+      if(userAccuracyCircle)map.removeLayer(userAccuracyCircle);
+
+      const userIcon=L.divIcon({
+        className:'',
+        html:'<div class="user-dot"></div>',
+        iconSize:[18,18],
+        iconAnchor:[9,9]
+      });
+
+      userLocationMarker=L.marker([lat,lng],{icon:userIcon})
+        .addTo(map)
+        .bindTooltip(accuracy ? `Вы здесь · точность около ${accuracy} м` : 'Вы здесь');
+      if(accuracy>0){
+        userAccuracyCircle=L.circle([lat,lng],{
+          radius:accuracy,color:'#8b5cf6',weight:1,fillColor:'#8b5cf6',fillOpacity:.10
+        }).addTo(map);
+      }
+
+      map.flyTo([lat,lng],accuracy>1000?13:16,{duration:.8});
+      if(accuracy>1000){
+        setTimeout(()=>alert(`Местоположение определено приблизительно (погрешность около ${accuracy} м). На компьютере браузер часто определяет место по Wi-Fi или IP. Для более точного результата попробуй открыть VibeMap на телефоне с включённой геолокацией.`),300);
+      }
+    },
+    error=>{
+      btn.classList.remove('locating');
+      let message='Не удалось определить местоположение.';
+      if(error.code===1){
+        message='Доступ к геолокации запрещён браузером. Нажми на значок слева от адреса сайта → Настройки сайта → Местоположение → Разрешить. Затем обнови страницу и нажми кнопку геолокации ещё раз.';
+      }else if(error.code===2){
+        message='Устройство не смогло определить местоположение. Проверь, включена ли геолокация Windows и доступна ли служба определения местоположения.';
+      }else if(error.code===3){
+        message='Геолокация не ответила вовремя. Попробуй ещё раз, проверь интернет и включи службы определения местоположения устройства.';
+      }
+      alert(message);
+    },
+    {enableHighAccuracy:true,timeout:30000,maximumAge:0}
+  );
+}
+
+// АВТООБНОВЛЕНИЕ: синхронизация изменений между открытыми вкладками и пользователями
+let liveRefreshTimer=null;
+let liveChannel=null;
+function enableLiveUpdates(){
+  if(liveChannel)return;
+  liveChannel=db.channel('vibemap-live-updates')
+    .on('postgres_changes',{event:'*',schema:'public',table:'places'},()=>scheduleLiveRefresh())
+    .on('postgres_changes',{event:'*',schema:'public',table:'comments'},()=>scheduleLiveRefresh())
+    .on('postgres_changes',{event:'*',schema:'public',table:'favorites'},()=>scheduleLiveRefresh())
+    .on('postgres_changes',{event:'*',schema:'public',table:'profiles'},()=>scheduleLiveRefresh())
+    .subscribe(status=>{if(status==='CHANNEL_ERROR')console.warn('Автообновление Supabase недоступно: проверь Realtime для таблиц проекта.')});
+}
+function scheduleLiveRefresh(){
+  clearTimeout(liveRefreshTimer);
+  liveRefreshTimer=setTimeout(()=>loadEverything(),450);
+}
+
+// ЗАПУСК
+async function startApp(){
+  renderFeatureInputs();
+  initMap();
+  if(!map)return;
+
+  const {data,error}=await db.auth.getSession();
+  if(error)console.error(error);
+
+  currentUser=data.session?.user||null;
+  await loadEverything();
+  enableLiveUpdates();
+
+  db.auth.onAuthStateChange((_event,session)=>{
+    const newUser=session?.user||null;
+    const changed=newUser?.id!==currentUser?.id;
+    currentUser=newUser;
+    if(changed)setTimeout(()=>loadEverything(),0);
+  });
+}
+
+startApp();
+</script>
+</body>
+</html>
